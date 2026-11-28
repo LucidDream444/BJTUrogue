@@ -501,6 +501,12 @@ export class MainMenuScene extends Phaser.Scene {
       this.refresh()
       return
     }
+    // 强制手动选角色：新档角色为空，必须先选。
+    if (!this.store.profile.selected.characterId) {
+      this.state = withNotice(this.state, '请先选择角色')
+      this.refresh()
+      return
+    }
     // 难度一起带上：出发准备页摆着难度三选一，不传的话那个选择只是个摆设。
     // 种子的输入框可能还没按 Enter（玩家直接点了「开始闯关」），先收下再进战斗。
     this.commitSeedDraft()
