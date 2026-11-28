@@ -32,7 +32,7 @@
 import type { Difficulty } from '@/core/config'
 
 /** 当前 schema 版本。**改字段语义时加一**，并在 `migrate.ts` 里补一步迁移。 */
-export const PROFILE_SCHEMA_VERSION = 6
+export const PROFILE_SCHEMA_VERSION = 7
 
 /** 存储 key。**只有一个，且版本不在 key 里**（理由见文件头）。 */
 export const PROFILE_STORAGE_KEY = 'bjtu-rogue:profile'
@@ -127,6 +127,8 @@ export interface ProfileData {
   onboarding: ProfileOnboarding
   /** 分裂怪各代共享一个标记，三种首领各有独立身份。 */
   encounteredEnemyKinds: string[]
+  /** 已领取成就奖励；与金币在同一次存档更新中写入。 */
+  claimedAchievements: string[]
 }
 
 /**

@@ -61,6 +61,10 @@ export class RewardPanel {
     const subtitle=document.createElement('p');subtitle.textContent='选择一个天赋 · 立即生效 · 本局持续保留'
     const location=document.createElement('div');location.className='tr-location';location.innerHTML='<i></i><span></span><small>战斗已暂停</small>';location.querySelector('span')!.textContent=this.session.rewardLocation
     header.append(eyebrow,title,subtitle,location)
+    const chess=this.session.openingChess
+    if(chess){
+      subtitle.textContent='天下劫：空格布棋，左键放置4颗延迟爆炸棋子；每30秒补满。'
+    }
     const choices=document.createElement('div');choices.className='tr-choices';choices.dataset.count=String(options.length)
     const ownedKinds=new Set(talents.owned.map((r)=>r.talent!.kind))
     options.forEach((reward,index)=>{
@@ -100,3 +104,4 @@ export class RewardPanel {
   }
   destroy():void{for(const off of this.off)off();document.removeEventListener('keydown',this.onKey,true);this.root.remove()}
 }
+

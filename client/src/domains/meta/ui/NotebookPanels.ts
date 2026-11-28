@@ -5,6 +5,7 @@ import { CHARACTERS, DIFFICULTY_LABELS, DIFFICULTY_ORDER, characterById } from '
 import type { MetaConfig } from '../metaConfig'
 import { unlockedCount } from '../menu/menuModel'
 import type { ProfileStore } from '../profile/ProfileStore'
+import { createDefaultProfile } from '../profile/defaults'
 import type { DisplayMode, ProfileData } from '../profile/types'
 import { isUnlocked, totalLevelsFor } from '../progress/progress'
 import type { RunSnapshot } from '../pause/runSnapshot'
@@ -161,41 +162,40 @@ export function buildNotebookSettings(
   ui: ArchiveUI,
   store: ProfileStore,
   onDisplayMode: (mode: DisplayMode) => void,
+  onKeys?: () => void,
 ): NotebookSettingsParts {
-  chapter(ui, '03', '调整你的节奏', '音量会即时保存。\n调好声音与画面，再出发。', ARCHIVE_ART.orb)
-  ui.label(595, 220, '声音与显示', A.size.heading, A.paper, undefined, true)
-  const bgm = volumeControl(
-    ui,
-    650,
-    350,
-    '背景音乐',
-    () => store.profile.settings.bgmVolume,
-    (v) => store.setSettings({ bgmVolume: v }),
-  )
-  const sfx = volumeControl(
-    ui,
-    650,
-    495,
-    '游戏音效',
-    () => store.profile.settings.sfxVolume,
-    (v) => store.setSettings({ sfxVolume: v }),
-  )
-  ui.rule(595, 574, 850)
-  ui.label(650, 609, '显示模式', A.size.body, A.paper)
-  const windowed = ui.button(1110, 626, 186, 58, '窗口模式', () => onDisplayMode('windowed'))
-  const fullscreen = ui.button(1320, 626, 186, 58, '全屏模式', () => onDisplayMode('fullscreen'))
-  const mode = ui.label(650, 681, '', A.size.micro, A.muted)
-  ui.label(650, 767, '拖动滑杆或点击轨道调节 · − / + 微调音量', A.size.small, A.muted)
+  ui.dial(343, 502, 206)
+  ui.compass(343, 502, 67)
+  ui.halftone(480, 637, 150, 140, .35)
+  ui.art('campus-tower', 145, 690, 255, 262).setAlpha(.5).setAngle(-7)
+  ui.art('campus-photo', 420, 746, 370, 150).setAlpha(.5).setAngle(7)
+  ui.ticket(236, 757, '校园 · 声音 · 记忆', 'MAKE YOURSELF AT HOME', -10, 244)
+  ui.label(781, 232, '声音与显示', 27, A.paper, undefined, true)
+  ui.label(781, 275, 'PREFERENCES  /  02', 12, A.muted).setLetterSpacing(3)
+  const bgm = volumeControl(ui, 800, 366, '音乐音量', () => store.profile.settings.bgmVolume, v => store.setSettings({ bgmVolume: v }))
+  const sfx = volumeControl(ui, 800, 474, '音效音量', () => store.profile.settings.sfxVolume, v => store.setSettings({ sfxVolume: v }))
+  ui.rule(780, 525, 700)
+  ui.compass(790, 565, 7)
+  ui.label(816, 549, '显示模式', 24, A.paper, undefined, true)
+  const windowed = ui.button(1160, 568, 170, 45, '窗口模式', () => onDisplayMode('windowed'))
+  const fullscreen = ui.button(1350, 568, 170, 45, '全屏模式', () => onDisplayMode('fullscreen'))
+  const mode = ui.label(816, 613, '', 16, A.muted)
+  ui.rule(780, 651, 700)
+  ui.button(1110, 685, 660, 46, '按键设置 / 查看操作说明                         ›', () => onKeys?.(), false, !onKeys)
+  ui.button(925, 766, 290, 58, '恢复默认音量', () => { const defaults = createDefaultProfile().settings; store.setSettings({ bgmVolume: defaults.bgmVolume, sfxVolume: defaults.sfxVolume }); refresh() })
+  ui.button(1270, 766, 340, 58, '保存设置', () => {
+    const ok = store.save()
+    mode.setText(ok ? '设置已保存' : '保存失败，请重试').setColor(ok ? A.energy : A.warning)
+  }, true)
+  ui.label(784, 810, '音量即时生效并自动保存  /  拖动滑杆或使用 − / + 微调', 13, A.muted)
   const refresh = (): void => {
-    bgm()
-    sfx()
+    bgm(); sfx()
     const full = store.profile.settings.displayMode === 'fullscreen'
     windowed.setStrokeStyle(full ? 1 : 2, full ? A.brass : A.cyan)
     fullscreen.setStrokeStyle(full ? 2 : 1, full ? A.cyan : A.brass)
     mode.setText(`当前：${full ? '全屏' : '窗口'}模式  ·  设置自动保存`)
   }
-  windowed.on('pointerout', refresh)
-  fullscreen.on('pointerout', refresh)
+  windowed.on('pointerout', refresh); fullscreen.on('pointerout', refresh)
   refresh()
   return { refresh }
 }
@@ -208,8 +208,9 @@ function volumeControl(
   value: () => number,
   change: (v: number) => void,
 ): () => void {
-  const width = 600
-  ui.label(x, y - 58, title, A.size.body, A.paper)
+  const width = 480
+  ui.compass(x - 10, y - 40, 7)
+  ui.label(x + 16, y - 58, title, A.size.body, A.paper, undefined, true)
   const percent = ui.label(x + width, y - 58, '', A.size.body, A.energy).setOrigin(1, 0)
   const track = ui.add(ui.scene.add.graphics())
   const thumb = ui.add(ui.scene.add.circle(x, y, 13, A.light).setStrokeStyle(3, A.cyan))
@@ -239,11 +240,11 @@ function volumeControl(
   hit.on('pointerdown', update)
   hit.on('drag', update)
   ui.scene.input.setDraggable(hit)
-  ui.button(1324, y, 54, 44, '−', () => {
+  ui.button(x + width + 60, y, 54, 44, '−', () => {
     change(Math.max(0, value() - 0.05))
     refresh()
   })
-  ui.button(1394, y, 54, 44, '+', () => {
+  ui.button(x + width + 130, y, 54, 44, '+', () => {
     change(Math.min(1, value() + 0.05))
     refresh()
   })
@@ -275,101 +276,53 @@ export function buildNotebookRunSetup(
   onUpgrade: () => void,
   seed: RunSetupSeedControl,
 ): NotebookRunSetupParts {
-  ui.label(115, 215, '选择今天的冒险伙伴', A.size.heading, A.paper, undefined, true)
-  ui.label(115, 260, '带上勇气，走进熟悉校园的另一面。', A.size.small, A.muted)
-  const compactCards = CHARACTERS.length > 3
-  const cardWidth = compactCards ? 220 : 282
-  const cardGap = compactCards ? 20 : 27
+  ui.label(92, 300, '选择今天的冒险伙伴', 23, A.paper, undefined, true)
+
+  const cardWidth = 166, gap = 16
   CHARACTERS.forEach((character, i) => {
-    const x = 115 + i * (cardWidth + cardGap),
-      centerX = x + cardWidth / 2,
-      unlocked = isUnlocked(profile, character.id),
-      selected = profile.selected.characterId === character.id
+    const x = 92 + i * (cardWidth + gap), center = x + cardWidth / 2
+    const unlocked = isUnlocked(profile, character.id), selected = profile.selected.characterId === character.id
     const def = meta?.characters[character.id]
-    ui.panel(x, 315, cardWidth, 388, 0.74)
-    const key =
-      CAMPUS_MENU_ART.characterCards[character.id as keyof typeof CAMPUS_MENU_ART.characterCards]
-    ui.orbit(centerX, 491, compactCards ? 61 : 77, selected ? A.cyan : A.brass)
-    if (key) {
-      ui.portrait(key, centerX, 430, compactCards ? 118 : 148)
-        .setAlpha(unlocked ? 1 : 0.35)
-    }
-    ui.label(
-      centerX,
-      343,
-      character.name,
-      A.size.heading,
-      unlocked ? A.paper : A.muted,
-      undefined,
-      true,
-    ).setOrigin(0.5)
-    ui.label(centerX, 528, character.blurb, A.size.micro, A.muted, cardWidth - 24).setOrigin(0.5)
-    ui.label(
-      centerX,
-      573,
-      def?.skill.name ?? '成长档案待补',
-      A.size.body,
-      A.paper,
-      undefined,
-      true,
-    ).setOrigin(0.5)
-    ui.label(
-      x + 25,
-      611,
-      unlocked ? (def?.skill.description ?? '') : `${def?.unlockCost ?? '—'} 金币解锁 · 前往升级页`,
-      A.size.micro,
-      A.muted,
-      cardWidth - 50,
-    )
-    ui.label(
-      centerX,
-      672,
-      selected ? '◆ 当前出战' : unlocked ? '点击选择' : '未解锁',
-      A.size.small,
-      selected ? A.energy : A.muted,
-    ).setOrigin(0.5)
-    const hit = ui.add(
-      ui.scene.add.rectangle(centerX, 509, cardWidth, 388, A.ink, 0.001),
-    )
-    if (selected) hit.setStrokeStyle(2, A.cyan)
-    if (unlocked)
-      hit.setInteractive({ useHandCursor: true }).on('pointerup', () => onCharacter(character.id))
+    ui.panel(x, 345, cardWidth, 345, .46)
+    if (selected) ui.add(ui.scene.add.rectangle(center, 517, cardWidth, 345, A.cobalt, .06).setStrokeStyle(2, A.cobalt))
+    ui.label(x + 14, 362, String(i + 1).padStart(2, '0'), 18, A.muted)
+    const key = CAMPUS_MENU_ART.characterCards[character.id as keyof typeof CAMPUS_MENU_ART.characterCards]
+    ui.orbit(center, 463, 62, selected ? A.cobalt : A.brass)
+    if (key) ui.portrait(key, center, 455, 102).setAlpha(unlocked ? 1 : .4)
+    ui.label(center, 551, character.name, 24, A.paper, undefined, true).setOrigin(.5)
+    ui.label(center, 594, def?.skill.name ?? '成长档案', 20, A.energy, 145).setOrigin(.5)
+    ui.label(center, 651, selected ? '◆ 当前出战' : unlocked ? '选择角色' : `${def?.unlockCost ?? '—'} 金币解锁`, 17, A.muted).setOrigin(.5)
+    const hit = ui.add(ui.scene.add.rectangle(center, 517, cardWidth, 345, A.page, .001))
+    if (unlocked) hit.setInteractive({ useHandCursor: true }).on('pointerup', () => onCharacter(character.id))
   })
-  ui.panel(1080, 215, 368, 488, 0.86)
-  ui.label(1115, 247, '冒险难度', A.size.heading, A.paper, undefined, true)
-  ui.label(1115, 299, '选择适合你的挑战', A.size.small, A.muted)
+  ui.dial(1260, 428, 187, true)
+  ui.art('campus-tower', 1260, 428, 165, 180).setTintFill(0xffffff).setAlpha(.9)
+  const routes = ui.add(ui.scene.add.graphics()).lineStyle(1, A.page, .7)
+  for (let i = 0; i < 5; i++) {
+    const angle = -Math.PI / 2 + i * Math.PI * 2 / 5
+    const x = 1260 + Math.cos(angle) * 128, y = 428 + Math.sin(angle) * 128
+    routes.strokeCircle(x, y, 13).fillStyle(A.page, .85).fillCircle(x, y, 3)
+    ui.label(x, y - 24, String(i + 1).padStart(2, '0'), 10, A.white).setOrigin(.5)
+  }
+  ui.label(1260, 638, '校园梦境 / DEPARTURE', 20, A.energy).setOrigin(.5)
   DIFFICULTY_ORDER.forEach((difficulty, i) => {
-    const hit = ui.button(1264, 377 + i * 91, 292, 64, DIFFICULTY_LABELS[difficulty], () =>
-      onDifficulty(difficulty),
-    )
-    if (profile.selected.difficulty === difficulty) {
-      hit.setStrokeStyle(2, A.cyan)
-      hit.on('pointerout', () => hit.setStrokeStyle(2, A.cyan))
-    }
+    ui.button(1128 + i * 132, 681, 120, 44, DIFFICULTY_LABELS[difficulty], () => onDifficulty(difficulty), profile.selected.difficulty === difficulty)
   })
-  ui.label(
-    1115,
-    619,
-    `出战：${characterById(profile.selected.characterId)?.name ?? '—'}  ·  难度：${DIFFICULTY_LABELS[profile.selected.difficulty]}`,
-    A.size.micro,
-    A.muted,
-    300,
-  )
-  // BOSSRUSH：与普通闯关并列的第二种出发方式。**放在难度面板里**，
-  // 不挤占底部的「开始闯关 / 查看角色升级」那一行（用户 2026-11-28 反馈挤压）。
-  ui.button(1264, 662, 292, 50, 'BOSSRUSH · 八层连战', onBossRush)
-  ui.button(1264, 765, 366, 83, '开始闯关  →', onStart, true)
-  ui.button(881, 765, 228, 52, '查看角色升级', onUpgrade)
+  ui.label(486, 739, `出战 / ${characterById(profile.selected.characterId)?.name ?? '—'}`, 28, A.paper, undefined, true)
+  ui.label(486, 781, `难度 / ${DIFFICULTY_LABELS[profile.selected.difficulty]}     ·     选择会自动保存`, 20, A.muted)
+  ui.button(1260, 770, 380, 75, '开始闯关', onStart, true)
+  ui.button(865, 738, 240, 48, '查看角色升级', onUpgrade)
+  ui.button(1260, 723, 320, 32, 'BOSSRUSH · 八层连战', onBossRush)
 
   // 本局种子：**开局之前**就能看到、能指定。放在开始按钮左侧那一行空白里，
   // 不跟战斗 HUD 抢地方 —— 玩家在这里确认/修改完再出发。
-  ui.panel(245, 708, 430, 126, 0.62)
-  ui.label(265, 720, '本局种子', A.size.small, A.paper, undefined, true)
-  const seedBox = ui.add(ui.scene.add.rectangle(385, 772, 240, 48, A.ink, 0.55))
+  ui.panel(92, 708, 360, 126, 0.62)
+  ui.label(112, 720, '本局种子', A.size.small, A.paper, undefined, true)
+  const seedBox = ui.add(ui.scene.add.rectangle(222, 772, 220, 48, A.ink, 0.55))
   seedBox.setInteractive({ useHandCursor: true }).on('pointerup', seed.onEdit)
-  const seedValue = ui.label(385, 772, '', A.size.body, A.paper, undefined, true).setOrigin(0.5)
-  ui.button(580, 772, 120, 48, '随机', seed.onRandom)
-  const seedHint = ui.label(265, 802, '', A.size.micro, A.muted, 390)
+  const seedValue = ui.label(222, 772, '', A.size.body, A.paper, undefined, true).setOrigin(0.5)
+  ui.button(390, 772, 100, 48, '随机', seed.onRandom)
+  const seedHint = ui.label(112, 802, '', A.size.micro, A.muted, 390)
   const refreshSeed = (value: number, draft: string | null): void => {
     seedValue.setText(draft !== null ? `${draft}▌` : String(value))
     seedBox.setStrokeStyle(2, draft !== null ? A.cyan : A.brass, 0.85)

@@ -197,6 +197,9 @@ export class CombatAudio {
   }
 
   /** Called only after stamina, fire-rate, and projectile-pool checks accept a shot. */
+  stone(heavy: boolean): void {
+    if (!this.disposed && !this.paused && !this.scene.sound.locked) this.synth.play({...sfxProfileFor('go_stone'),volume:heavy?.65:.32,freq:heavy?690:1200})
+  }
   fire(weapon: WeaponDef): void {
     if (this.disposed || this.paused || this.scene.sound.locked) return
     if (this.synth.available) {

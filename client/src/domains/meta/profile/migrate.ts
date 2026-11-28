@@ -47,6 +47,7 @@ export const MIGRATIONS: MigrationRegistry = {
   3: migrateV3ToV4,
   4: migrateV4ToV5,
   5: migrateV5ToV6,
+  6: (data) => ({ ...data, schemaVersion: 7, claimedAchievements: data.claimedAchievements ?? [] }),
 }
 
 /**
@@ -192,6 +193,7 @@ export function normalizeProfile(raw: unknown): ProfileData {
       tutorialSeen: onboarding.tutorialSeen === true,
     },
     encounteredEnemyKinds: [...new Set(idList(root.encounteredEnemyKinds, []))],
+    claimedAchievements: [...new Set(idList(root.claimedAchievements, []))],
   }
 }
 

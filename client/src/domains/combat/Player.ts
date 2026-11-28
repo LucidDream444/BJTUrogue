@@ -1,3 +1,4 @@
+import { yichuanFrame } from './YichuanAnimation'
 import Phaser from 'phaser'
 import { D1_ART, D1_ANIMS } from '@/core/d1AssetManifest'
 import { textureKeyFor } from '@/core/assets'
@@ -73,6 +74,11 @@ export class Player {
   private facingLeft = false
   private moving = false
   private controlVelocity: MovementVector = { x: 0, y: 0 }
+  private isYichuan = false
+
+
+  private castAt = -Infinity
+  showChessCast(): void { this.castAt = this.clock.nowMs }
   private goose: GooseView | null = null
   private redBerry: RedBerryView | null = null
   private berryAimAngle = 0
@@ -202,6 +208,7 @@ export class Player {
 
   /** 只换美术，存档身份和角色战斗数值继续由宿主决定。 */
   setCharacter(characterId: string): void {
+    this.isYichuan = characterId === 'yichuan'
     if (characterId === GOOSE_ART.characterId || characterId === 'performer') {
       this.goose ??= new GooseView(this.sprite)
       this.goose.setPerformer(characterId === 'performer')
@@ -392,6 +399,11 @@ export class Player {
     }
   }
   muzzle(): { x: number; y: number } {
+    if (this.isYichuan) {
+      if (this.weaponId !== 'go_stone' && this.weaponModeValue !== 'melee') return this.yichuanWeaponPose().muzzle
+      const angle = Math.atan2(this.aimY - (this.feetY-32), this.aimX-this.x)
+      return { x: this.x+Math.cos(angle)*22, y: this.feetY-32+Math.sin(angle)*22 }
+    }
     if (this.goose) return this.goosePose().muzzle
     if (this.redBerry) return this.redBerryPose().muzzle
     const pose = this.visualPose()
@@ -428,6 +440,47 @@ export class Player {
     const vx = Math.round(this.x)
     const vy = Math.round(this.feetY)
     const hurt = this.model.alive && this.clock.nowMs < this.model.hurtUntilMs
+    if (this.isYichuan) {
+      const now = this.clock.nowMs, dy = this.aimY-(vy-32), dx = Math.abs(this.aimX-vx)
+      const timing = this.sprite.scene.cache.json.get('yichuan.json').animation
+      const band = Math.abs(dy) > dx*.45 ? (dy < 0 ? 1 : 2) : 0
+
+      const cast=now-this.castAt, firing=now<this.model.attackUntilMs
+      const stone=this.weaponId==='go_stone', ranged=this.weaponModeValue!=='melee'
+      let texture='yichuan-movement', row=0, frame=this.moving ? yichuanFrame(now,timing.idleMs,8) : 0, flip=this.facingLeft
+      if(!this.model.alive){row=5;frame=yichuanFrame(this.clock.realNowMs-this.deathAtMs,timing.deathMs,8,false)}
+      else if(hurt){row=4;frame=yichuanFrame(now-this.model.hurtAtMs,timing.hurtMs,8,false)}
+
+      else if(stone){
+        // Keep locomotion independent of the throw: firing must never replace running legs.
+        const step=yichuanFrame(this.runAnimationMs,timing.runMs,8)
+        texture='yichuan-stone-attacks';row=this.moving ? 3+band*8+step : band
+        frame=cast<timing.castMs*6 ? yichuanFrame(cast,timing.castMs*6/8,8,false) : firing ? yichuanFrame(now-(this.model.attackUntilMs-this.attackPoseMsValue),this.attackPoseMsValue/8,8,false) : 0
+      } else if(firing && !ranged){
+        texture='yichuan-poses';row=5;frame=yichuanFrame(now-(this.model.attackUntilMs-this.attackPoseMsValue),this.attackPoseMsValue/6,6,false)
+      } else if(!stone && ranged){
+        texture='yichuan-gun';row=0;frame=this.yichuanWeaponPose().frame
+      }else if(this.moving){
+        const walking=Math.hypot(this.body.velocity.x,this.body.velocity.y)<this.model.stats.speed*.75
+        row=walking?1:this.facingLeft?3:2;frame=yichuanFrame(this.runAnimationMs,walking?timing.walkMs:timing.runMs,8)
+        if(row===3)flip=false
+      }
+      this.sprite.setTexture(texture,row*8+frame).setPosition(vx,vy).setOrigin(.5,88/96)
+        .setScale(this.cfg.player.visualScale*.8).setDepth(this.feetY).setFlipX(flip).setRotation(0).setAlpha(1)
+      if (hurt) this.sprite.setTint(0xffb5b5); else this.sprite.clearTint()
+      this.sprite.texture.setFilter(Phaser.Textures.FilterMode.NEAREST)
+      if (texture === 'yichuan-gun') {
+        const pose = this.yichuanWeaponPose()
+        const art = PUBLIC_WEAPON_ART[this.weaponVisualIdValue]
+        this.weaponSprite.setTexture(textureKeyFor(this.sprite.scene, art.texture))
+          .setOrigin(art.grip[0]/art.size[0],art.grip[1]/art.size[1])
+          .setPosition(pose.x,pose.y).setScale(pose.scale).setFlip(false,pose.flipY)
+          .setRotation(pose.rotation).setDepth(this.feetY+0.1).setVisible(true).setAlpha(1).clearTint()
+        this.weaponSprite.texture.setFilter(Phaser.Textures.FilterMode.NEAREST)
+      } else this.weaponSprite.setVisible(false)
+      this.shadow.setPosition(vx,vy).setDepth(this.feetY-1)
+      return
+    }
     if (this.redBerry) {
       const attack = this.clock.nowMs < this.model.attackUntilMs
       const action = !this.model.alive ? 'death' : hurt ? 'hurt' : attack ? 'shoot' : this.moving ? 'run' : 'idle'
@@ -506,6 +559,31 @@ export class Player {
   }
 
   /** 把当前武器贴图固定接在瞄准动画的手上；枪层高于角色层。 */
+  private yichuanWeaponPose() {
+    const cfg = this.sprite.scene.cache.json.get('yichuan.json').art
+    const now = this.clock.nowMs
+    const elapsed = now - (this.model.attackUntilMs-this.attackPoseMsValue)
+    const firing = now < this.model.attackUntilMs
+    const frame = this.moving ? 4+yichuanFrame(this.runAnimationMs,cfg.armedRunMs,4)
+      : firing ? yichuanFrame(elapsed,this.attackPoseMsValue/4,4,false) : 0
+    const bodyScale = this.cfg.player.visualScale*.8
+    const grip = cfg.grips[frame] as [number,number]
+    const sign = this.facingLeft ? -1 : 1
+    let x = Math.round(this.x) + sign*(grip[0]-48)*bodyScale
+    let y = Math.round(this.feetY) + (grip[1]-88)*bodyScale
+    const angle = Math.atan2(this.aimY-y,this.aimX-x)
+    const recoil = firing ? cfg.recoilPx*Math.sin(Math.PI*Math.min(1,Math.max(0,elapsed/this.attackPoseMsValue))) : 0
+    x -= Math.cos(angle)*recoil; y -= Math.sin(angle)*recoil
+    const art = PUBLIC_WEAPON_ART[this.weaponVisualIdValue]
+    const scale = bodyScale*cfg.weaponScale*art.visualScale
+    const flipY = Math.cos(angle)<0
+    const localX = (art.muzzle[0]-art.grip[0])*scale
+    const localY = (art.muzzle[1]-art.grip[1])*scale*(flipY ? -1 : 1)
+    const rotation = angle-Math.atan2(localY,localX)
+    return {frame,x,y,scale,flipY,rotation,muzzle:{
+      x:x+localX*Math.cos(rotation)-localY*Math.sin(rotation),
+      y:y+localX*Math.sin(rotation)+localY*Math.cos(rotation)}}
+  }
   private drawHeldWeapon(
     pose: ReturnType<Player['visualPose']>,
     hurt: boolean,
@@ -576,3 +654,6 @@ export class Player {
     this.anchor.destroy()
   }
 }
+
+
+

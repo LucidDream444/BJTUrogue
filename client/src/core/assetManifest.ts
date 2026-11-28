@@ -473,6 +473,7 @@ export const REWARD_ART = {
 export const ARCHIVE_ART = {
   dark: 'ui_notebook_dark',
   light: 'ui_notebook_light',
+  codexBackground: 'ui_campus_codex_bjtu_background',
   grimoire: 'ui_notebook_grimoire',
   crystal: 'ui_notebook_crystal',
   book: 'ui_notebook_book',
@@ -482,6 +483,41 @@ export const ARCHIVE_ART = {
   stone: 'ui_notebook_stone',
   seal: 'ui_notebook_seal',
   button: 'ui_notebook_button',
+} as const
+
+export const EDITORIAL_BUTTON_NAMES = [
+  ...['start', 'upgrade', 'back'].flatMap(name => ['normal', 'hover', 'pressed', 'disabled'].map(state => `${name}-${state}`)),
+  ...['back', 'close', 'settings', 'achievements', 'handbook', 'shield', 'play'].map(name => `icon-${name}`),
+]
+export const EDITORIAL_DETAIL_ASSETS: readonly AssetEntry[] = [
+  ...EDITORIAL_BUTTON_NAMES.map((name): AssetEntry => ({ key: `editorial-button-${name}`, path: `ui/editorial/buttons/${name}.png`, kind: 'image', placeholder: false })),
+  ...['medal-icon', 'book-icon', 'flag-icon', 'clock-icon', 'flask-icon', 'star-icon', 'companions', 'campus-tower', 'campus-strip', 'campus-photo', 'ticket-campus', 'paper-grain'].map((name): AssetEntry => ({ key: `editorial-rich-${name}`, path: `ui/editorial/rich/${name}.${name === 'paper-grain' ? 'jpg' : 'png'}`, kind: 'image', placeholder: false })),
+]
+
+export const EDITORIAL_ART = {
+  paper: 'ui_editorial_paper',
+  dial: 'ui_editorial_dial',
+  medal: 'ui_editorial_medal',
+  growth: 'ui_editorial_growth',
+  campus: 'ui_editorial_campus',
+  medalIcon: 'ui_editorial_medal_icon',
+  bookIcon: 'ui_editorial_book_icon',
+  flagIcon: 'ui_editorial_flag_icon',
+  clockIcon: 'ui_editorial_clock_icon',
+  flaskIcon: 'ui_editorial_flask_icon',
+  starIcon: 'ui_editorial_star_icon',
+} as const
+
+export const GENERATED_UI_ART = {
+  mainMenuConcept: 'ui_generated_main_menu_concept',
+  buttonSheet: 'ui_generated_button_sheet',
+  battleOverlayConcept: 'ui_generated_battle_overlay_concept',
+  achievementsFlat: 'ui_achievements_flat',
+  settingsFlat: 'ui_settings_flat',
+  upgradeFlat: 'ui_upgrade_flat',
+  codexFlat: 'ui_codex_flat',
+  runSetupFlat: 'ui_run_setup_flat',
+  flatButtons: 'ui_flat_buttons',
 } as const
 
 export const CAMPUS_MENU_ART = {
@@ -506,6 +542,7 @@ export const CAMPUS_MENU_ART = {
     athlete: GOOSE_ART.portrait,
     scholar: RED_BERRY_ART.portrait,
     performer: GOOSE_ART.performerPortrait,
+    yichuan: 'yichuan-card',
   },
 } as const
 
@@ -569,6 +606,18 @@ function playerLayerAssets(): AssetEntry[] {
 }
 
 const BASE_ASSETS: readonly AssetEntry[] = [
+  ...EDITORIAL_DETAIL_ASSETS,
+  { key: EDITORIAL_ART.paper, path: 'ui/editorial/paper.png', kind: 'image', placeholder: false, width: 24, height: 68 },
+  { key: EDITORIAL_ART.dial, path: 'ui/editorial/dial.png', kind: 'image', placeholder: false, width: 430, height: 430 },
+  { key: EDITORIAL_ART.medal, path: 'ui/editorial/medal.png', kind: 'image', placeholder: false, width: 340, height: 340 },
+  { key: EDITORIAL_ART.growth, path: 'ui/editorial/growth.png', kind: 'image', placeholder: false, width: 750, height: 730 },
+  { key: EDITORIAL_ART.campus, path: 'ui/editorial/campus.png', kind: 'image', placeholder: false, width: 270, height: 300 },
+  { key: EDITORIAL_ART.medalIcon, path: 'ui/editorial/medal-icon.png', kind: 'image', placeholder: false, width: 62, height: 76 },
+  { key: EDITORIAL_ART.bookIcon, path: 'ui/editorial/book-icon.png', kind: 'image', placeholder: false, width: 80, height: 68 },
+  { key: EDITORIAL_ART.flagIcon, path: 'ui/editorial/flag-icon.png', kind: 'image', placeholder: false, width: 65, height: 78 },
+  { key: EDITORIAL_ART.clockIcon, path: 'ui/editorial/clock-icon.png', kind: 'image', placeholder: false, width: 82, height: 82 },
+  { key: EDITORIAL_ART.flaskIcon, path: 'ui/editorial/flask-icon.png', kind: 'image', placeholder: false, width: 65, height: 83 },
+  { key: EDITORIAL_ART.starIcon, path: 'ui/editorial/star-icon.png', kind: 'image', placeholder: false, width: 76, height: 80 },
   {
     key: SPRAYER_ART.texture,
     path: 'sprites/enemies/enemy_sprayer_idle.png',
@@ -658,6 +707,40 @@ const BASE_ASSETS: readonly AssetEntry[] = [
     width: 1672,
     height: 941,
   },
+  {
+    key: GENERATED_UI_ART.mainMenuConcept,
+    path: 'ui/generated/ui-main-menu-concept.png',
+    placeholder: false,
+    kind: 'image',
+    width: 1024,
+    height: 1024,
+  },
+  {
+    key: GENERATED_UI_ART.buttonSheet,
+    path: 'ui/generated/ui-button-sheet.png',
+    placeholder: false,
+    kind: 'image',
+    width: 1024,
+    height: 1024,
+  },
+  {
+    key: GENERATED_UI_ART.battleOverlayConcept,
+    path: 'ui/generated/ui-battle-overlay-concept.png',
+    placeholder: false,
+    kind: 'image',
+    width: 1024,
+    height: 1024,
+  },
+  ...([
+    [GENERATED_UI_ART.achievementsFlat, 'ui-achievements-flat.png', 1024, 1024],
+    [GENERATED_UI_ART.settingsFlat, 'ui-settings-flat.png', 1672, 941],
+    [GENERATED_UI_ART.upgradeFlat, 'ui-upgrade-flat.png', 1024, 1024],
+    [GENERATED_UI_ART.codexFlat, 'ui-codex-flat.png', 1024, 1024],
+    [GENERATED_UI_ART.runSetupFlat, 'ui-run-setup-flat.png', 1024, 1024],
+    [GENERATED_UI_ART.flatButtons, 'ui-flat-buttons.png', 1024, 1024],
+  ] as const).map(([key, file, width, height]): AssetEntry => ({
+    key, path: `ui/generated/${file}`, placeholder: false, kind: 'image', width, height,
+  })),
   {
     key: CAMPUS_MENU_ART.map,
     path: 'ui/campus/ui_campus_main_menu_map.png',
@@ -1841,6 +1924,13 @@ const BASE_ASSETS: readonly AssetEntry[] = [
   })),
   ...playerLayerAssets(),
   ...gooseAssets(),
+  { key: 'yichuan-movement', path: 'yichuan/movement-v7-atlas.png', kind: 'spritesheet', frameWidth: 96, frameHeight: 96, placeholder: false },
+  { key: 'yichuan-stone-attacks', path: 'yichuan/stone-steady-v7-atlas.png', kind: 'spritesheet', frameWidth: 96, frameHeight: 96, placeholder: false },
+  { key: 'yichuan-gun', path: 'yichuan/armed-body-atlas.png', kind: 'spritesheet', frameWidth: 96, frameHeight: 96, placeholder: false },
+  { key: 'yichuan-explosions', path: 'yichuan/explosion-atlas.png', kind: 'spritesheet', frameWidth: 160, frameHeight: 256, placeholder: false },
+  { key: 'go_stone', path: 'yichuan/stone.png', kind: 'image', placeholder: false },
+  { key: 'yichuan-card', path: 'yichuan/card.png', kind: 'image', placeholder: false },
+  { key: 'yichuan-poses', path: 'yichuan/poses-atlas.png', kind: 'spritesheet', frameWidth: 96, frameHeight: 96, placeholder: false },
   ...dreamAssets(),
   ...campusPixelAssets(),
 ]
@@ -2304,3 +2394,9 @@ export function audioUrls(entry: AssetEntry): string[] {
 export function imageUrl(entry: AssetEntry): string {
   return `assets/${entry.path}`
 }
+
+
+
+
+
+

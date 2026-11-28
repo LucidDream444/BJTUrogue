@@ -40,6 +40,7 @@ describe('meta.json 角色技能', () => {
       'athlete',
       'scholar',
       'performer',
+      'yichuan',
     ])
     for (const character of Object.values(META.characters)) {
       expect(character.skill.levels).toHaveLength(SKILL_MAX_LEVEL)

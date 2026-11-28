@@ -200,7 +200,7 @@ export class EncounterCodexOverlay {
       },
     }
     const ui = new ArchiveUI(
-      this.scene, sink, '怪物图鉴 · 首次遭遇', () => this.handleEscape(), true, '继续战斗  ×',
+      this.scene, sink, '怪物图鉴 · 首次遭遇', () => this.handleEscape(), true, '继续战斗  ×', 'codex',
     )
     this.panel = new CodexPanel(ui, {
       entries: this.entries,

@@ -32,7 +32,9 @@
 
 import Phaser from 'phaser'
 import { hideLoading, setLoadingProgress, showLoading } from '@/core/loadingOverlay'
-import { ASSETS, ARCHIVE_ART, CAMPUS_MENU_ART, findAsset, imageUrl } from '@/core/assetManifest'
+import { preloadEditorial } from '../ui/editorialAssets'
+import { buildAchievementPanel } from '../achievements/AchievementPanel'
+import { ASSETS, CAMPUS_MENU_ART, findAsset, imageUrl } from '@/core/assetManifest'
 import { textureKeyFor } from '@/core/assets'
 import {
   CONFIG_FILE_NAMES,
@@ -70,7 +72,6 @@ import { CampusHotspot } from '../ui/CampusHotspot'
 import { CampusTooltip } from '../ui/CampusTooltip'
 import type { OverlaySink } from '../ui/overlayFrame'
 import {
-  buildNotebookAchievements,
   buildNotebookFirstRun,
   buildNotebookHelp,
   buildNotebookRunSetup,
@@ -183,6 +184,7 @@ export class MainMenuScene extends Phaser.Scene {
   preload(): void {
     showLoading()
     this.load.on('progress', setLoadingProgress)
+    preloadEditorial(this)
     // 配置表必须走 Phaser 的 loader，**不能 import** —— `public/` 下的文件不参与
     // 打包，Vite 遇到指向它的 import 会静默换成空模块（见 `ArenaBase.preload`）。
     this.load.json(META_CONFIG_NAME, META_CONFIG_URL)
@@ -191,10 +193,7 @@ export class MainMenuScene extends Phaser.Scene {
     for (const name of CONFIG_FILE_NAMES) {
       if (!this.cache.json.exists(name)) this.load.json(name, configUrl(name))
     }
-    for (const key of Object.values(ARCHIVE_ART)) {
-      const asset = findAsset(key)
-      if (asset && !this.textures.exists(key)) this.load.image(key, imageUrl(asset))
-    }
+    // 图鉴与详细编辑器资源延迟到打开对应页面时加载，首屏只保留主菜单资源。
     const mapAsset = findAsset(CAMPUS_MENU_ART.map)
     if (!mapAsset) throw new Error(`资源清单缺少校园主菜单底图：${CAMPUS_MENU_ART.map}`)
     if (!this.textures.exists(CAMPUS_MENU_ART.map)) {
@@ -811,8 +810,14 @@ export class MainMenuScene extends Phaser.Scene {
       },
       light,
       screen === 'first-run' ? '跳过引导  ×' : undefined,
+      screen === 'codex' || screen === 'upgrade' || screen === 'help' || screen === 'settings' || screen === 'run-setup'
+        ? 'codex'
+        : 'notebook',
     )
-    this.noticeText = ui.label(800, 882, '', THEME.font.heading).setOrigin(0.5, 1)
+    if (['achievements', 'settings', 'upgrade', 'codex', 'run-setup'].includes(screen)) {
+      ui.navigation(screen, (id) => this.run(id as MenuAction))
+    }
+    this.noticeText = ui.label(800, 820, '', 16, '#445ac0').setOrigin(0.5, 1)
     switch (screen) {
       case 'first-run':
         buildNotebookFirstRun(ui, () => this.finishFirstRunTutorial(true))
@@ -847,7 +852,7 @@ export class MainMenuScene extends Phaser.Scene {
         })
         break
       case 'achievements':
-        buildNotebookAchievements(ui, this.store.profile)
+        buildAchievementPanel(ui, this.store)
         break
       case 'help':
         buildNotebookHelp(ui)
@@ -855,6 +860,7 @@ export class MainMenuScene extends Phaser.Scene {
       case 'settings':
         this.settingsParts = buildNotebookSettings(ui, this.store, (mode) =>
           this.setDisplayMode(mode),
+          () => this.run('help'),
         )
         break
       case 'run-setup':
@@ -1005,3 +1011,5 @@ export class MainMenuScene extends Phaser.Scene {
     }
   }
 }
+
+

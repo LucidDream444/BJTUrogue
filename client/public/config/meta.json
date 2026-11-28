@@ -221,7 +221,11 @@
         "name": "演奏",
         "description": "开启后缴械，跟随节拍交替演奏红歌与蓝歌；命中节拍才会叠层",
         "kind": "performance",
-        "upgradeCosts": [100, 220, 400],
+        "upgradeCosts": [
+          100,
+          220,
+          400
+        ],
         "levels": [
           {
             "name": "试音",
@@ -298,6 +302,55 @@
             "shieldPerStack": 7,
             "blueShieldRestore": 3,
             "manaCost": 14
+          }
+        ]
+      }
+    },
+    "yichuan": {
+      "unlockCost": 0,
+      "passive": {
+        "name": "铸子 · 料敌机先",
+        "description": "持有4颗爆破棋子，从本轮首次落子起每30秒补满。"
+      },
+      "combat": {
+        "maxHpPct": 0,
+        "moveSpeedPct": 0,
+        "energyRegenPct": 0
+      },
+      "skill": {
+        "id": "go_board",
+        "kind": "chess",
+        "name": "天下劫",
+        "description": "空格进入布棋，左键放置最多4颗棋子；1.5秒后产生大范围十字爆炸，每颗造成1000点伤害，30秒补满。",
+        "upgradeCosts": [
+          80,
+          180,
+          360
+        ],
+        "levels": [
+          {
+            "name": "铸子",
+            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "cooldownMs": 30000,
+            "pageDamage": 12
+          },
+          {
+            "name": "料敌机先",
+            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "cooldownMs": 30000,
+            "pageDamage": 15
+          },
+          {
+            "name": "天下劫",
+            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "cooldownMs": 30000,
+            "pageDamage": 18
+          },
+          {
+            "name": "天下劫·劫争",
+            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "cooldownMs": 30000,
+            "pageDamage": 22
           }
         ]
       }
