@@ -1,3 +1,4 @@
+import { ChessField } from './ChessField'
 import Phaser from 'phaser'
 import { allocActorId } from '@/core/actor/ActorModel'
 import { SKILL_ART } from '@/core/assetManifest'
@@ -50,6 +51,7 @@ interface DashState {
 }
 
 interface SkillDeps {
+  stoneSound: (heavy: boolean) => void
   scene: Phaser.Scene
   clock: GameClock
   player: Player
@@ -68,6 +70,7 @@ interface SkillDeps {
  * 技能等级只决定当前传入的数值和是否拥有最终机制；这里不认识 D4 的存档结构。
  */
 export class CharacterSkill {
+  chess: ChessField | null = null
   private cooldownScale = 1
   setCooldownScale(scale:number):void {
     if(scale===this.cooldownScale)return
@@ -98,6 +101,7 @@ export class CharacterSkill {
     private readonly deps: SkillDeps,
     private readonly cfg: CharacterSkillConfig,
   ) {
+    if (cfg.kind === 'chess') this.chess = new ChessField(deps.scene, deps.player, deps.enemies, cfg, deps.clock.nowMs, deps.stoneSound)
     if (cfg.kind === 'summon') this.charges = Math.max(1, cfg.maxCharges)
     if (cfg.kind === 'performance') {
       this.performance = new GoosePerformance({
@@ -126,6 +130,7 @@ export class CharacterSkill {
     ) {
       return false
     }
+    if (this.chess) return this.chess.activate(aim, now)
     if (this.cfg.kind === 'performance') {
       if (this.deps.player.stamina <= 0) return false
       const started = this.performance?.start(now) ?? false
@@ -140,6 +145,7 @@ export class CharacterSkill {
 
   update(nowMs: number): void {
     if (this.deps.clock.paused || this.deps.clock.frozen) return
+    if (this.chess) { this.chess.update(nowMs); return }
     if (this.performance) {
       this.performance.update(nowMs)
       if (
@@ -174,6 +180,7 @@ export class CharacterSkill {
   }
 
   clearRoom(): void {
+    this.chess?.clear()
     this.performance?.stop()
     this.syncPerformanceSupport()
     while (this.books.length > 0) this.destroyBook(this.books.length - 1)
@@ -181,6 +188,7 @@ export class CharacterSkill {
 
   status(): SkillStatus {
     const now = this.deps.clock.nowMs
+    if (this.chess) return this.chess.status(now)
     if (this.cfg.kind === 'performance' && this.performance) {
       const performance = this.performance.snapshot(now)
       const active = performance.active
@@ -320,6 +328,7 @@ export class CharacterSkill {
     this.performance = null
     this.syncPerformanceSupport()
     this.clearRoom()
+    this.chess?.destroy()
     this.buffUntil = 0
     this.buffAttackSpeedPct = 0
     this.deps.setTemporaryAttackSpeed(0)

@@ -547,6 +547,7 @@ export class BattleScene extends Phaser.Scene {
   preload(): void {
     showLoading()
     this.load.on('progress', setLoadingProgress)
+    this.load.json('yichuan.json', 'config/yichuan.json')
     preloadAssets(this)
     // ⚠️ **`stage-collisions.json` 与 `painted-rooms.json` 不在这一串里了**
     // （2026-10-21，整层连续）：关卡几何现在来自 **D2 的生成器**
@@ -1086,7 +1087,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private skillLabLines(
-    kind: 'haste' | 'dash' | 'summon' | 'performance',
+    kind: 'haste' | 'dash' | 'summon' | 'performance' | 'chess',
     rank: {
       cooldownMs: number
       durationMs: number
@@ -1116,6 +1117,7 @@ export class BattleScene extends Phaser.Scene {
       manaCost: number
     },
   ): string[] {
+    if (kind === 'chess') return ['4颗棋子 · 每30秒补满', 'Space 布棋 · 左键落子', '延迟1.5秒 · 大范围十字爆炸']
     if (kind === 'haste') {
       return [
         `冷却 ${rank.cooldownMs / 1000}s`,
@@ -3174,3 +3176,4 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 }
+

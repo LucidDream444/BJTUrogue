@@ -128,6 +128,8 @@ export class CombatSession {
     private stageConfig: StageCollisionConfig,
   ) {
     this.weaponRng = new Rng((cfg.arena.seed ^ 0x57454150) >>> 0)
+    // 每局独立的武器表，角色专属武器随弈川入场。
+    this.cfg = { ...cfg, weapons: [...cfg.weapons] }
     this.terrain = new TerrainMap(cfg, stageConfig.navigationCellSize)
     const firstRoom = stageGeometry(stageConfig, 1, cfg.arena.width, cfg.arena.height)
     this.terrain.setStage(firstRoom)
@@ -332,6 +334,7 @@ export class CombatSession {
       }),
     )
     scene.events.on(Phaser.Scenes.Events.PRE_UPDATE, this.beforePhysics, this)
+    scene.input.mouse?.disableContextMenu()
     scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this)
     scene.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this)
     window.addEventListener('blur', this.onBlur)
@@ -419,16 +422,23 @@ export class CombatSession {
       if (pointer.leftButtonDown()) this.enemies.grabPress()
       return
     }
-    if (this.clock.paused || !this.player.model.alive) return
+    if (this.clock.paused || this.clock.frozen || !this.player.model.alive || this.bossMovementLocked()) return
+    if (pointer.button === 0 && this.skill?.chess?.ultimate) {
+      const aim = this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y)
+      if (this.skill.chess.deploy({ x: aim.x, y: aim.y }, this.clock.nowMs)) this.player.showChessCast()
+      return
+    }
     if (this.skill?.isPerforming()) {
       if (pointer.leftButtonDown()) this.playPerformanceSong('red')
       else if (pointer.rightButtonDown()) this.playPerformanceSong('blue')
       return
     }
     if (!pointer.leftButtonDown()) return
+    if (this.skill?.chess?.ultimate) return
     this.weapons.firing = true
   }
-  private onUp(): void {
+  private onUp(pointer: Phaser.Input.Pointer): void {
+    if (pointer.leftButtonDown()) return
     this.weapons.stopFiring()
   }
   private readonly onBlur = (): void => this.pause('hidden')
@@ -477,6 +487,7 @@ export class CombatSession {
       this.skill?.isPerforming() === true,
     )
     this.recompute()
+    if (this.skill?.chess?.ultimate) this.weapons.stopFiring()
     this.weapons.update(this.stats, this.talents.weapon(this.weapon))
   }
   update(delta: number): void {
@@ -775,6 +786,14 @@ export class CombatSession {
     this.player.model.applyMaxShield(this.permanent.maxShield + this.skillShieldCapacity)
   }
   configureCharacterSkill(config: CharacterSkillConfig): void {
+    const wasChess = !!this.skill?.chess
+    if (config.kind === 'chess' && !wasChess) {
+      if (!this.cfg.weapons.some(w=>w.id==='go_stone')) this.cfg.weapons.push(this.scene.cache.json.get('yichuan.json').weapon)
+      this.inventory[0]='go_stone'; this.equip('go_stone',true)
+    } else if (wasChess && config.kind !== 'chess') {
+      const slot=this.inventory.indexOf('go_stone'); if(slot>=0) this.inventory[slot]='pencil'
+      this.equip(this.inventory[0]!,true); this.cfg.weapons=this.cfg.weapons.filter(w=>w.id!=='go_stone')
+    }
     this.skill?.destroy()
     this.temporaryAttackSpeedPct = 0
     this.temporaryMoveSpeedPct = 0
@@ -787,6 +806,7 @@ export class CombatSession {
         clock: this.clock,
         player: this.player,
         enemies: this.enemies,
+        stoneSound: (heavy) => this.audio.stone(heavy),
         crossesSolid: (from, to, radius) => this.bossMovementLocked() || earliestObstacleHit(
           this.terrain.solidHitTime(from, to, radius),
           this.stageColliders.barrierHitTime(from, to, radius),
@@ -814,11 +834,13 @@ export class CombatSession {
       config,
     )
   }
+  get openingChess() { return this.rewardClaimFloor === 'opening' ? this.skill?.chess : null }
   activateSkill(aim: { x: number; y: number }): boolean {
     if (this.bossMovementLocked()) return false
     const activated = this.skill?.activate(aim) ?? false
     if (activated) {
-      // 不要停火：按住左键放技能时，普通攻击应继续（用户 2026-11-27）。
+      // 布棋独占左键；其他技能保留上游持续普攻行为。
+      if (this.skill?.chess) { this.player.showChessCast(); this.weapons.stopFiring() }
       this.audio.setPerformanceActive(this.skill?.isPerforming() === true)
       this.voice.play('skill')
       this.talentCombat.skill(aim)
@@ -1053,3 +1075,4 @@ export class CombatSession {
     this.bus.clear()
   }
 }
+

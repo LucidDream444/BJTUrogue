@@ -1,0 +1,15 @@
+{
+  "passed": [
+    "volume save",
+    "key guide",
+    "achievement one-time claim",
+    "achievement filters",
+    "skill purchase",
+    "character unlock",
+    "codex pagination and notes",
+    "difficulty selection",
+    "1280x720 and 1024x768",
+    "start battle"
+  ],
+  "errors": []
+}

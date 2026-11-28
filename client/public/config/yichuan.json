@@ -1,0 +1,81 @@
+{
+  "blast": {
+    "charges": 4,
+    "refreshMs": 30000,
+    "delayMs": 1500,
+    "extent": 216,
+    "halfWidth": 72,
+    "damage": 1000,
+    "effectMs": 700
+  },
+  "weapon": {
+    "id": "go_stone",
+    "name": "黑白棋子",
+    "description": "弹指飞子 · 围棋社起始远程武器",
+    "damageScale": 1,
+    "cooldownScale": 1,
+    "speedScale": 1,
+    "pellets": 1,
+    "spreadDeg": 0,
+    "lifeMs": 900,
+    "color": 16777215,
+    "staminaCost": 0,
+    "mode": "projectile",
+    "artKey": "go_stone",
+    "effect": "bullet",
+    "range": 90,
+    "arcDeg": 110,
+    "effectMs": 220,
+    "projectileArt": "go_stone"
+  },
+  "animation": {
+    "idleMs": 150,
+    "walkMs": 120,
+    "runMs": 85,
+    "aimMs": 60,
+    "castMs": 60,
+    "hurtMs": 65,
+    "deathMs": 100,
+    "effectMs": 55,
+    "effectCapacity": 48
+  },
+  "art": {
+    "grips": [
+      [
+        50,
+        52
+      ],
+      [
+        49,
+        52
+      ],
+      [
+        50,
+        52
+      ],
+      [
+        50,
+        52
+      ],
+      [
+        49,
+        52
+      ],
+      [
+        50,
+        52
+      ],
+      [
+        50,
+        52
+      ],
+      [
+        50,
+        52
+      ]
+    ],
+    "weaponScale": 0.65,
+    "recoilPx": 2,
+    "armedRunMs": 150
+  }
+}

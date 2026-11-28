@@ -161,12 +161,13 @@ describe('解锁门禁（需求 §4.1：未解锁不能被选中）', () => {
     expect(result.notice).toContain('不存在的角色')
   })
 
-  it('角色目录包含四名角色，社团长已移除', () => {
+  it('角色目录包含五名角色，社团长已移除', () => {
     expect(CHARACTERS.map((c) => c.id)).toEqual([
       'student',
       'athlete',
       'scholar',
       'performer',
+      'yichuan',
     ])
   })
 })
@@ -178,7 +179,7 @@ describe('已解锁计数', () => {
     })
     const { unlocked, total } = unlockedCount(p)
     expect(unlocked).toBe(1) // 目录里只认得 student
-    expect(total).toBe(4)
+    expect(total).toBe(5)
   })
 
   it('解锁了目录里的第二个角色，计数跟着走', () => {

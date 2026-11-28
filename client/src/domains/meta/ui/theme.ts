@@ -21,28 +21,22 @@
  * 那是首屏体积的直接开销（《技术选型》§8 第 6 条）。
  */
 
+/** Paper / cobalt editorial skin. The campus map keeps THEME unchanged. */
 export const ARCHIVE_THEME = {
-  font: "'STKaiti', 'KaiTi', 'SimSun', serif",
+  font: "'Georgia', 'Songti SC', 'SimSun', serif",
   size: { title: 48, heading: 30, body: 24, small: 20, micro: 17 },
-  ink: 0x171d30,
-  glass: 0x222c43,
-  gold: 0xb9b3a4,
-  light: 0xe7edff,
-  brass: 0x636d87,
-  cyan: 0x7bcfff,
-  violet: 0x9699dc,
-  locked: 0x414858,
-  page: 0xe8e9ef,
-  pageText: '#303a51',
-  pageMuted: '#59637a',
-  pageBlue: '#2164a8',
-  paper: '#edf2ff',
-  muted: '#b0bdd4',
-  dim: '#7f8ba6',
-  energy: '#8adeff',
-  darkText: '#eef7ff',
-  warning: '#ffc1cf',
-  white: '#ebeef7',
+  ink: 0xf6f4ef, glass: 0xf9f8f3, gold: 0xc2c8da, light: 0xf7f6f1,
+  brass: 0x8a97b7, cyan: 0x445ac0, violet: 0x6576ba, locked: 0xb0b4c0,
+  page: 0xf6f4ef, pageText: '#29344f', pageMuted: '#596580', pageBlue: '#445ac0',
+  paper: '#29344f', muted: '#596580', dim: '#71809a', energy: '#445ac0',
+  darkText: '#29344f', warning: '#ad453f', white: '#f9f8f3',
+  cobalt: 0x445ac0, charcoal: 0x292f3b, coral: 0xe97e72,
+  codex: {
+    backdrop: 0xf6f4ef, ink: 0xf6f4ef, panel: 0xf9f8f3, panelAlt: 0xe7eaf4,
+    line: 0x8a97b7, lineSoft: 0xc2c8da, cyan: 0x445ac0, red: 0xe97e72,
+    gold: 0x6576ba, goldText: '#445ac0', text: '#29344f', muted: '#596580',
+    dim: '#71809a', blue: '#445ac0', green: '#327a68',
+  },
 } as const
 
 export const THEME = {

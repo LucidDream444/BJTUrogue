@@ -81,5 +81,6 @@ export function createDefaultProfile(): ProfileData {
     selected: { characterId: '', difficulty: DEFAULT_DIFFICULTY },
     onboarding: { tutorialSeen: false },
     encounteredEnemyKinds: [],
+    claimedAchievements: [],
   }
 }

@@ -41,6 +41,7 @@ const p = (
 ): SfxProfile => ({ wave, freq, freqEnd, duration, volume, ...extra })
 
 export const WEAPON_SFX: Record<WeaponId, SfxProfile> = {
+  go_stone: p('sine', 1150, 460, 0.067, 0.38),
   // ---- 旧六把 ----
   pencil: p('square', 900, 500, 0.045, 0.26, { bitDepth: 10 }),
   pulse: p('sawtooth', 160, 50, 0.24, 0.42, {

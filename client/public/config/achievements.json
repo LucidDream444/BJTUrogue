@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "first-step",
+      "name": "初次出发",
+      "description": "完成一次冒险结算",
+      "metric": "runs",
+      "target": 1,
+      "reward": 30,
+      "icon": "flag"
+    },
+    {
+      "id": "first-win",
+      "name": "初次胜利",
+      "description": "通关一次校园梦境",
+      "metric": "wins",
+      "target": 1,
+      "reward": 80,
+      "icon": "medal"
+    },
+    {
+      "id": "returning",
+      "name": "再度启程",
+      "description": "累计完成五次冒险",
+      "metric": "runs",
+      "target": 5,
+      "reward": 60,
+      "icon": "clock"
+    },
+    {
+      "id": "explorer",
+      "name": "深入梦境",
+      "description": "最深抵达第三层",
+      "metric": "bestDepth",
+      "target": 3,
+      "reward": 50,
+      "icon": "book"
+    },
+    {
+      "id": "companions",
+      "name": "并肩同行",
+      "description": "解锁三位冒险伙伴",
+      "metric": "characters",
+      "target": 3,
+      "reward": 60,
+      "icon": "star"
+    },
+    {
+      "id": "observer",
+      "name": "异界观察员",
+      "description": "遇见五种不同怪物",
+      "metric": "encounters",
+      "target": 5,
+      "reward": 50,
+      "icon": "flask"
+    }
+  ]
+}

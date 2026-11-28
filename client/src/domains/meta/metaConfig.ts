@@ -36,7 +36,7 @@ export interface CharacterCombatModifiers {
   energyRegenPct: number
 }
 
-export type CharacterSkillKind = 'haste' | 'dash' | 'summon' | 'performance'
+export type CharacterSkillKind = 'haste' | 'dash' | 'summon' | 'performance' | 'chess'
 
 export interface CharacterSkillLevelDef {
   name: string
@@ -154,7 +154,7 @@ export function parseMetaConfig(raw: unknown): MetaConfig {
 function parseCharacterSkill(raw: unknown, where: string): CharacterSkillDef {
   const skill = needRecord(raw, where)
   const kind = skill.kind
-  if (kind !== 'haste' && kind !== 'dash' && kind !== 'summon' && kind !== 'performance') {
+  if (kind !== 'haste' && kind !== 'dash' && kind !== 'summon' && kind !== 'performance' && kind !== 'chess') {
     throw new MetaConfigError(
       `${where}.kind 只认 haste / dash / summon / performance，拿到 ${String(kind)}`,
     )

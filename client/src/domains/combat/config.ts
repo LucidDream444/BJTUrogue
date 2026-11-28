@@ -42,6 +42,7 @@ export const WEAPON_IDS = [
   'magnetic_frisbee',
   'sonic_horn',
   'firework_launcher',
+  'go_stone',
 ] as const
 /** 六把旧武器：保留原专属字段与执行分支，不参与新 trait 校验。 */
 export const LEGACY_WEAPON_IDS = ['pencil', 'pulse', 'venom', 'flare', 'rail', 'smg'] as const
@@ -546,7 +547,7 @@ export interface PermanentRunStats {
   energyRegenPct: number
 }
 
-export type CharacterSkillKind = 'haste' | 'dash' | 'summon' | 'performance'
+export type CharacterSkillKind = 'haste' | 'dash' | 'summon' | 'performance' | 'chess'
 
 /** D4 把当前角色技能等级折算成这一份纯配置，D1 不认识 profile/meta 结构。 */
 export interface CharacterSkillConfig {

@@ -50,6 +50,7 @@ export const CHARACTERS: readonly CharacterDef[] = [
     blurb: '节拍演奏 · 牺牲持枪换取叠层强化',
     unlockHint: '在「查看升级」中解锁演奏家大鹅',
   },
+  { id: 'yichuan', name: '弈川', blurb: '围棋社 · 落子控场', unlockHint: '在成长档案免费解锁' },
 ]
 
 /** 难度 → 中文。需求 §4.1：「简单 / 普通 / 困难」。 */

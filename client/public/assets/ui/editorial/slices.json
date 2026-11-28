@@ -1,0 +1,57 @@
+[
+  {
+    "name": "paper",
+    "width": 24,
+    "height": 68
+  },
+  {
+    "name": "dial",
+    "width": 430,
+    "height": 430
+  },
+  {
+    "name": "medal",
+    "width": 340,
+    "height": 340
+  },
+  {
+    "name": "growth",
+    "width": 750,
+    "height": 730
+  },
+  {
+    "name": "campus",
+    "width": 270,
+    "height": 300
+  },
+  {
+    "name": "medal-icon",
+    "width": 62,
+    "height": 76
+  },
+  {
+    "name": "book-icon",
+    "width": 80,
+    "height": 68
+  },
+  {
+    "name": "flag-icon",
+    "width": 65,
+    "height": 78
+  },
+  {
+    "name": "clock-icon",
+    "width": 82,
+    "height": 82
+  },
+  {
+    "name": "flask-icon",
+    "width": 65,
+    "height": 83
+  },
+  {
+    "name": "star-icon",
+    "width": 76,
+    "height": 80
+  }
+]
