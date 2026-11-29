@@ -12,6 +12,11 @@ export default defineConfig({
     },
   },
 
+  // public/assets 的文件名不变；用构建时间做版本查询串，让浏览器可以一年 immutable。
+  define: {
+    __ASSET_VERSION__: JSON.stringify(new Date().toISOString()),
+  },
+
   server: {
     port: 5173,
     host: true,

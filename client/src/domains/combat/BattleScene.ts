@@ -2173,25 +2173,26 @@ export class BattleScene extends Phaser.Scene {
     this.loot.reset()
     this.chestRoom = null
     this.combatRooms.clear()
-    this.cleared.delete(unit.order)
-    this.activeRoom = unit
+    this.visited.clear()
+    this.cleared.clear()
+    this.activeRoom = null
+    this.roomOrder = -1
     this.clearSince = null
     this.clearEmitted = false
-    this.session.enemies.setMinionCap(this.cfg.encounter.bossReinforcements.maxAlive)
     this.session.setTalentFloor(this.layer, false)
     this.ledger?.setDepth(this.layer)
 
-    // 玩家落在首领出生点南侧 420px：一进场就能看见首领，不用先跑大半张图。
-    this.placeBossRushFightStart(unit)
-    this.roomOrder = unit.order
-    this.visited.add(unit.order)
-    this.combatRooms.add(unit.order)
+    // 从最上面的入口（楼梯间外走廊）进场；玩家往下走进首领房时，
+    // 正常的 `trackPlayerRoom() → enterRoom()` 才触发刷怪和封门。
+    this.placeBossRushEntry()
     this.bossRushPortal.hide()
     this.applyLightingMode()
     this.minimap.setFloor(this.dungeon.map, this.bossRushFloor, run.totalFloors, false, null, this.areaTitle())
     this.syncRoomState()
-    this.spawnRoomEnemies(unit)
-    this.notice.setText(this.bossRushBrief())
+    this.notice.setText(
+      `BOSSRUSH 第 ${this.bossRushFloor} / ${run.totalFloors} 层 · ` +
+        `从上方入口往下走，进入首领房触发战斗`,
+    )
     this.refreshBossRushHud()
   }
 
@@ -2216,17 +2217,21 @@ export class BattleScene extends Phaser.Scene {
     this.session.player.body.reset(at.x, at.y)
   }
 
-  /** 首领房开战时的玩家落点：首领出生点正南 420px（夹在房间内）。 */
-  private placeBossRushFightStart(unit: DungeonRoom): void {
+  /**
+   * BOSSRUSH 每层进场点：地图最上面的楼梯间外走廊。
+   *
+   * **不要**把玩家直接放进首领房 —— 那样 `activeRoom`/`combatRooms` 会被
+   * `startBossRushFloor()` 预先写死，首领战在玩家还没进门时就开始了。
+   * 现在从入口落地，等正常房间检测把玩家带进首领房再触发战斗。
+   */
+  private placeBossRushEntry(): void {
     const radius = this.session.player.model.stats.radius
-    const rect = unit.room.rect
-    const bossSpot = unit.spawnPoints[0] ?? { x: rect.x, y: rect.y }
-    const halfHeight = rect.height / 2
-    const y = Math.min(
-      rect.y + halfHeight - radius - 8,
-      Math.max(rect.y - halfHeight + radius + 8, bossSpot.y + 420),
+    const at = this.session.terrain.safeSpawn(
+      this.dungeon.spawn.x,
+      this.dungeon.spawn.y,
+      radius,
+      radius,
     )
-    const at = this.session.terrain.safeSpawn(bossSpot.x, y, radius, radius)
     this.session.player.body.reset(at.x, at.y)
   }
 
@@ -2355,7 +2360,9 @@ export class BattleScene extends Phaser.Scene {
         ? '随机商店 · 门口按 F 回首领房'
         : this.bossRushWaitingForShop
           ? '首领已击败 · 门口按 F 进商店'
-          : '交战中'
+          : this.activeRoom === null
+            ? '从上方入口进首领房触发战斗'
+            : '交战中'
     const line1 = this.bossRushInShop
       ? `BOSSRUSH 商店 · Lv.${run.level} EXP ${run.xpIntoLevel}/${run.xpToNext}`
       : `BOSSRUSH ${this.bossRushFloor}/${run.totalFloors} · Lv.${run.level} ` +

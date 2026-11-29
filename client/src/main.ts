@@ -75,4 +75,28 @@ game.events.once(Phaser.Core.Events.DESTROY, () =>
   window.removeEventListener('beforeunload', warnDuringBattle),
 )
 
+/**
+ * 第二层缓存：HTTP Cache 之外，让 Service Worker 把 `/assets/` 存进 Cache API。
+ */
+function registerAssetCacheWorker(): void {
+  if (!('serviceWorker' in navigator)) return
+  void navigator.serviceWorker
+    .register('./sw.js')
+    .then((registration) => {
+      const sendVersion = (worker: ServiceWorker | null): void => {
+        worker?.postMessage({ type: 'asset-version', version: __ASSET_VERSION__ })
+      }
+      sendVersion(registration.active)
+      sendVersion(navigator.serviceWorker.controller)
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        sendVersion(navigator.serviceWorker.controller)
+      })
+    })
+    .catch((error: unknown) => {
+      console.warn('[sw] 静态资源缓存不可用，继续使用 HTTP 缓存：', error)
+    })
+}
+
+if (import.meta.env.PROD) registerAssetCacheWorker()
+
 export default game
