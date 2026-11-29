@@ -20,6 +20,18 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    // 本地 dev 需要登录门时，用 VITE_DEV_API_PROXY 指向后端；不要写死生产地址。
+    ...(process.env.VITE_DEV_API_PROXY
+      ? {
+          proxy: {
+            '/api': {
+              target: process.env.VITE_DEV_API_PROXY,
+              changeOrigin: true,
+              secure: false,
+            },
+          },
+        }
+      : {}),
   },
 
   build: {
