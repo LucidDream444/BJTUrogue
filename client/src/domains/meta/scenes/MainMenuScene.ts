@@ -68,7 +68,6 @@ import { CloudSyncService } from '../cloud/cloudSyncService'
 import { mountCloudAuthOverlay } from '../cloud/cloudAuthOverlay'
 import { mountLeaderboardOverlay } from '../leaderboard/leaderboardOverlay'
 import { mountFeedbackOverlay } from '../feedback/feedbackOverlay'
-import { mountAdminOverlay } from '../admin/adminOverlay'
 import { isUnlocked } from '../progress/progress'
 import { META_CONFIG_NAME, META_CONFIG_URL, parseMetaConfig, type MetaConfig } from '../metaConfig'
 import { buildUpgradePanel } from '../upgrade/UpgradePanel'
@@ -113,9 +112,6 @@ export class MainMenuScene extends Phaser.Scene {
   private cloudSync: CloudSyncService | null = null
   private disposeLeaderboard: (() => void) | null = null
   private disposeFeedback: (() => void) | null = null
-  private disposeAdmin: (() => void) | null = null
-  /** 当前登录账号是否 staff；由 `/api/admin/overview/` 的结果决定。 */
-  private isAdmin = false
   private state: MenuState = createMenuState()
   private onExit: (() => void) | undefined
   private requestedInitialScreen: 'main' | 'upgrade' = 'main'
@@ -309,37 +305,18 @@ export class MainMenuScene extends Phaser.Scene {
     )
   }
 
-  /** 游戏登录后探测 staff；结果只决定左栏是否出现管理面板入口。 */
+  /** 管理员账号用游戏 JWT 换 Django session，随后直接跳转完整 /admin/。 */
   private refreshAdminEntry(): void {
     const cloud = this.cloudSync
-    if (!cloud?.isLoggedIn) {
-      if (this.isAdmin) {
-        this.isAdmin = false
-        this.rebuild()
-      }
-      return
-    }
+    if (!cloud?.isLoggedIn) return
     void cloud
-      .fetchAdminOverview()
-      .then((overview) => {
-        if (!this.scene.isActive(this.scene.key)) return
-        const isAdmin = overview !== null
-        if (isAdmin !== this.isAdmin) {
-          this.isAdmin = isAdmin
-          this.rebuild()
-        }
+      .openAdminSession()
+      .then((url) => {
+        if (url) window.location.assign(url)
       })
       .catch(() => {
-        // 网络失败不改变当前入口，避免菜单闪烁
+        // 普通玩家/网络失败：继续留在游戏
       })
-  }
-
-  private openAdminPanel(): void {
-    if (!this.cloudSync) return
-    this.disposeAdmin?.()
-    this.disposeAdmin = mountAdminOverlay(this.cloudSync, () => {
-      this.disposeAdmin = null
-    })
   }
 
   /** 左栏的排行榜入口：打开 DOM 弹层，关闭时释放。 */
@@ -367,8 +344,6 @@ export class MainMenuScene extends Phaser.Scene {
     this.disposeLeaderboard = null
     this.disposeFeedback?.()
     this.disposeFeedback = null
-    this.disposeAdmin?.()
-    this.disposeAdmin = null
   }
 
   // ------------------------------------------------------------------ 输入
@@ -901,7 +876,6 @@ export class MainMenuScene extends Phaser.Scene {
     }
     leftButton(270, '排行榜', () => this.openLeaderboard())
     leftButton(314, 'BUG 反馈', () => this.openFeedback())
-    if (this.isAdmin) leftButton(358, '管理面板', () => this.openAdminPanel())
 
     const shortcut = narrow ? '方向键选择 · Enter 确认' : '方向键选择  ·  Enter 确认  ·  Esc 返回'
     this.track(

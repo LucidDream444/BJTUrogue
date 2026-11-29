@@ -1,6 +1,7 @@
-from django.contrib.auth import get_user_model
+from django.contrib.auth import get_user_model, login
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,6 +16,23 @@ class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
+
+
+class AdminSessionView(APIView):
+    """把游戏 JWT 登录态桥接成 Django session，让 staff 直接进入 /admin/。"""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=None, responses={200: None, 401: None, 403: None})
+    def post(self, request):
+        if not request.user.is_staff:
+            raise PermissionDenied("需要管理员权限")
+        login(
+            request,
+            request.user,
+            backend="django.contrib.auth.backends.ModelBackend",
+        )
+        return Response({"url": "/admin/dashboard/"})
 
 
 class ClaimView(APIView):

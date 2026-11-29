@@ -64,3 +64,31 @@ class AuthAPITest(APITestCase):
     def test_claim_requires_auth(self):
         resp = self.client.post("/api/auth/claim/", {"anon_id": ANON})
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+class AdminSessionAPITest(APITestCase):
+    def login(self, username, password):
+        token = self.client.post(
+            "/api/auth/token/", {"username": username, "password": password}
+        ).data["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def test_staff_jwt_creates_admin_session(self):
+        User.objects.create_user(
+            "403", password="temp123456", is_staff=True, is_superuser=True
+        )
+        self.login("403", "temp123456")
+        resp = self.client.post("/api/auth/admin-session/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["url"], "/admin/dashboard/")
+        self.assertIn("sessionid", resp.cookies)
+
+    def test_non_staff_forbidden(self):
+        User.objects.create_user("normal", password="normal12345")
+        self.login("normal", "normal12345")
+        resp = self.client.post("/api/auth/admin-session/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_anonymous_unauthorized(self):
+        resp = self.client.post("/api/auth/admin-session/")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)

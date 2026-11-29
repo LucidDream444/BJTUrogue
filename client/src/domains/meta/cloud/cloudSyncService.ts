@@ -5,7 +5,6 @@
  * 登录后会自动订阅 store 的 `saved` 事件做异步上传(战斗结算落盘后触发)。
  * 账号名(accountKey)与 token 一起持久化,刷新页面后能自动恢复会话。
  */
-import type { AdminOverview } from '../admin/adminTypes'
 import type { ProfileStore } from '../profile/ProfileStore'
 import { LocalStorageProfileStorage } from '../profile/storage'
 import { apiUrl, HttpError, jsonRequest, type FetchLike } from './api'
@@ -82,23 +81,25 @@ export class CloudSyncService {
   }
 
   /**
-   * staff 账号用游戏 JWT 读取管理概览；非 staff、未登录或网络失败一律返回 null。
-   * 这是附加查询，不参与游戏循环，失败不影响游戏。
+   * staff 账号用游戏 JWT 换一个 Django session，随后浏览器可直接进入完整 `/admin/`。
+   * 非 staff、未登录或网络失败返回 null；普通玩家继续留在游戏里。
    */
-  async fetchAdminOverview(): Promise<AdminOverview | null> {
+  async openAdminSession(): Promise<string | null> {
     if (!this.auth.isLoggedIn) return null
-    const request = (): Promise<AdminOverview> =>
-      jsonRequest<AdminOverview>(this.fetchImpl, apiUrl('admin/overview/'), {
-        method: 'GET',
+    const request = (): Promise<{ url?: unknown }> =>
+      jsonRequest<{ url?: unknown }>(this.fetchImpl, apiUrl('auth/admin-session/'), {
+        method: 'POST',
         token: this.auth.accessToken,
       })
+    const parse = (data: { url?: unknown }): string | null =>
+      typeof data?.url === 'string' && data.url.startsWith('/') ? data.url : null
     try {
-      return await request()
+      return parse(await request())
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) {
         if (await this.auth.refresh()) {
           try {
-            return await request()
+            return parse(await request())
           } catch {
             return null
           }

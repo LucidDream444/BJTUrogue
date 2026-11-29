@@ -214,6 +214,13 @@ export class BattleScene extends Phaser.Scene {
   private skillLabLevel = 1
   private sharedStore: ProfileStore | undefined
   private session!: CombatSession
+  /**
+   * 本局是否已经构造过 `CombatSession`。`applyArena()` 用它区分“新开一局”和
+   * “局内换层”：重开场景时 `session` 字段还指着上一局已销毁的对象，只看
+   * `session !== undefined` 会误判成换层，BOSSRUSH 的 7600×2400 就会被拿来和
+   * 新配置的 1344×832 比较而抛错（第二次进 BOSSRUSH 卡死的第二个原因）。
+   */
+  private sessionStarted = false
   private rewardPanel!: RewardPanel
   private cursor!: GameCursor
   private stageConfig!: StageCollisionConfig
@@ -543,6 +550,7 @@ export class BattleScene extends Phaser.Scene {
     // 场景实例是复用的，字段必须在这里回到初始值 —— 漏了 `runEnded` 的话，
     // 重开的第二局一上来就"已经结算过"，结算界面再也不会出现。
     this.runEnded = false
+    this.sessionStarted = false
     this.settlementAdapter = null
     this.flow = null
     this.resultPresented = false
@@ -691,6 +699,7 @@ export class BattleScene extends Phaser.Scene {
         this.difficulty,
         this.stageConfig,
       )
+      this.sessionStarted = true
       // 首局创建不走 `loadFloor()`，必须在这里先设定一次；否则第零层要等
       // 玩家第一次走进房间（`enterRoom`）才全亮，刚进游戏仍是黑的。
       this.applyLightingMode()
@@ -2021,7 +2030,7 @@ export class BattleScene extends Phaser.Scene {
   private applyArena(): void {
     const arena = arenaOf(this.dungeon.map)
     if (
-      this.session !== undefined &&
+      this.sessionStarted &&
       (arena.width !== this.cfg.arena.width || arena.height !== this.cfg.arena.height)
     )
       throw new Error(

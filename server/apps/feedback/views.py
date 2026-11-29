@@ -48,8 +48,20 @@ def _overview_data():
 
 @staff_member_required(login_url="/admin/login/")
 def dashboard(request):
-    """维护看板：账号数、云存档数、按分类统计的 BUG 工单和最新工单。"""
-    return render(request, "feedback/dashboard.html", _overview_data())
+    """简化维护看板：账号数量/详情 + 按分类筛选的 BUG 日志。"""
+    data = _overview_data()
+    category = request.GET.get("category", "")
+    tickets = FeedbackTicket.objects.select_related("player__user").order_by(
+        "-created_at"
+    )
+    if category in FeedbackCategory.values:
+        tickets = tickets.filter(category=category)
+    else:
+        category = ""
+    data["accounts"] = get_user_model().objects.order_by("date_joined")[:200]
+    data["latest_tickets"] = tickets[:50]
+    data["selected_category"] = category
+    return render(request, "feedback/dashboard.html", data)
 
 
 class AdminOverviewView(APIView):

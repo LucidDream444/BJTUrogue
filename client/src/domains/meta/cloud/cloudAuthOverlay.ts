@@ -92,6 +92,13 @@ export function mountCloudAuthOverlay(
     status.textContent = `${label}中…`
     try {
       await fn()
+      // 管理员账号：把 JWT 桥接成 Django session，直接进完整管理后台。
+      const adminUrl = await cloud.openAdminSession()
+      if (adminUrl) {
+        status.textContent = '管理员登录成功，正在进入管理后台…'
+        window.location.assign(adminUrl)
+        return
+      }
       status.textContent = `${label}成功,正在同步…`
       const r = await cloud.sync()
       status.textContent = `同步结果:${r.kind}`

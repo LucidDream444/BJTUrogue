@@ -7,53 +7,76 @@
     :root { color-scheme: light; }
     body { margin: 0; padding: 28px; background: #f4f1ea; color: #222; font: 14px/1.6 system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
     h1 { margin: 0 0 4px; font-size: 24px; }
+    h2 { margin: 26px 0 10px; font-size: 18px; }
     .sub { margin: 0 0 22px; color: #666; }
-    .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+    .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
     .card { min-width: 150px; padding: 14px 18px; background: #fff; border: 1px solid #d9d2c4; border-radius: 10px; }
     .card b { display: block; font-size: 28px; line-height: 1.2; }
     .card span { color: #777; }
-    table { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 22px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
     th, td { padding: 8px 10px; border-bottom: 1px solid #e7e0d3; text-align: left; vertical-align: top; }
-    th { background: #ece6da; font-weight: 600; }
+    th { background: #ece6da; font-weight: 600; white-space: nowrap; }
     a { color: #244f8f; }
     .muted { color: #777; }
-    .links a { margin-right: 16px; }
+    .desc { margin-top: 4px; max-width: 460px; white-space: pre-wrap; line-height: 1.7; }
+    .repro { margin-top: 4px; max-width: 460px; white-space: pre-wrap; color: #666; font-size: 12px; }
+    .toolbar { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+    .toolbar a { text-decoration: none; padding: 3px 8px; border: 1px solid #c9c0ae; border-radius: 5px; background: #fff; }
+    .toolbar a.current { background: #29344f; color: #fff; border-color: #29344f; }
+    .footer { margin-top: 26px; font-size: 12px; color: #777; }
   </style>
 </head>
 <body>
   <h1>课后勇者 · 维护看板</h1>
-  <p class="sub">当前登录：{{ request.user.username }} · <a href="/admin/">进入 Django Admin</a> · <a href="/admin/logout/">退出</a></p>
+  <p class="sub">当前登录：{{ request.user.username }} · <a href="/admin/logout/">退出</a></p>
 
   <div class="cards">
     <div class="card"><b>{{ user_count }}</b><span>账号数量</span></div>
     <div class="card"><b>{{ cloud_save_count }}</b><span>云存档数量</span></div>
-    <div class="card"><b>{{ ticket_count }}</b><span>BUG 工单总数</span></div>
-    <div class="card"><b>{{ open_ticket_count }}</b><span>未关闭工单</span></div>
+    <div class="card"><b>{{ ticket_count }}</b><span>BUG 日志总数</span></div>
+    <div class="card"><b>{{ open_ticket_count }}</b><span>未关闭 BUG</span></div>
   </div>
 
-  <h2>BUG 分类统计</h2>
+  <h2>账号详情（最多显示 200 个）</h2>
   <table>
-    <thead><tr><th>分类</th><th>数量</th><th>查看</th></tr></thead>
+    <thead>
+      <tr><th>用户名</th><th>邮箱</th><th>管理员</th><th>启用</th><th>注册时间</th><th>最后登录</th></tr>
+    </thead>
     <tbody>
-      {% for c in categories %}
+      {% for u in accounts %}
       <tr>
-        <td>{{ c.label }}</td>
-        <td>{{ c.count }}</td>
-        <td><a href="/admin/feedback/feedbackticket/?category__exact={{ c.value }}">筛选</a></td>
+        <td>{{ u.username }}</td>
+        <td>{{ u.email|default:"-" }}</td>
+        <td>{{ u.is_staff|yesno:"是,否" }}</td>
+        <td>{{ u.is_active|yesno:"是,否" }}</td>
+        <td>{{ u.date_joined|date:"Y-m-d H:i" }}</td>
+        <td>{{ u.last_login|date:"Y-m-d H:i"|default:"从未登录" }}</td>
       </tr>
+      {% empty %}
+      <tr><td colspan="6" class="muted">还没有账号。</td></tr>
       {% endfor %}
     </tbody>
   </table>
 
-  <h2>最新 BUG 日志（20 条）</h2>
+  <h2>BUG 日志{% if selected_category %}（已按分类筛选）{% endif %}</h2>
+  <div class="toolbar">
+    <a href="/admin/dashboard/" class="{% if not selected_category %}current{% endif %}">全部（{{ ticket_count }}）</a>
+    {% for c in categories %}
+    <a href="?category={{ c.value }}" class="{% if selected_category == c.value %}current{% endif %}">{{ c.label }}（{{ c.count }}）</a>
+    {% endfor %}
+  </div>
   <table>
     <thead>
-      <tr><th>标题</th><th>分类</th><th>严重度</th><th>状态</th><th>提交者</th><th>时间</th></tr>
+      <tr><th>标题 / 描述</th><th>分类</th><th>严重度</th><th>状态</th><th>提交者</th><th>时间</th></tr>
     </thead>
     <tbody>
       {% for t in latest_tickets %}
       <tr>
-        <td><a href="/admin/feedback/feedbackticket/{{ t.id }}/change/">{{ t.title }}</a></td>
+        <td>
+          <strong>{{ t.title }}</strong>
+          <div class="desc">{{ t.description|linebreaksbr }}</div>
+          {% if t.repro_steps %}<div class="repro">复现：{{ t.repro_steps|linebreaksbr }}</div>{% endif %}
+        </td>
         <td>{{ t.get_category_display }}</td>
         <td>{{ t.get_severity_display }}</td>
         <td>{{ t.get_status_display }}</td>
@@ -61,16 +84,14 @@
         <td>{{ t.created_at|date:"Y-m-d H:i" }}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="6" class="muted">还没有 BUG 工单。</td></tr>
+      <tr><td colspan="6" class="muted">这个分类还没有 BUG 日志。</td></tr>
       {% endfor %}
     </tbody>
   </table>
 
-  <p class="links">
-    <a href="/admin/auth/user/">账号列表</a>
-    <a href="/admin/feedback/feedbackticket/">BUG 工单</a>
-    <a href="/admin/cloudsave/cloudsave/">云存档</a>
-    <a href="/admin/">Admin 首页</a>
+  <p class="footer">
+    这是简化看板；需要直接操作数据库时再进
+    <a href="/admin/">高级管理（Django Admin）</a>。
   </p>
 </body>
 </html>
