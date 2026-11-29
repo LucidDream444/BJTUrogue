@@ -1,5 +1,7 @@
 from django.contrib import admin
+from django.contrib.auth import logout
 from django.http import JsonResponse
+from django.shortcuts import redirect
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
@@ -10,7 +12,14 @@ def health(request):
     return JsonResponse({"status": "ok", "service": "bjtu-rogue-server"})
 
 
+def logout_to_game(request):
+    """退出 Django 管理后台，并让游戏端清掉 JWT（`?logout=1`），回到登录门。"""
+    logout(request)
+    return redirect("/?logout=1")
+
+
 urlpatterns = [
+    path("admin/logout-to-game/", logout_to_game, name="logout-to-game"),
     path("admin/dashboard/", staff_dashboard, name="staff-dashboard"),
     path("admin/", admin.site.urls),
     path("api/health/", health, name="health"),

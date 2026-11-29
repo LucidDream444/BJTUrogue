@@ -34,6 +34,26 @@ export class CloudSyncService {
     this.fetchImpl = fetchImpl
     this.storage = storage ?? new LocalStorageProfileStorage()
     this.auth = new AuthSession(fetchImpl, this.storage)
+    // 管理后台的“退出并返回游戏”会带 `?logout=1`：先清游戏 JWT/账号，
+    // 否则下一次进入游戏又会被管理员自动重定向回后台，永远换不回普通账号。
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('logout') === '1') {
+        this.auth.logout()
+        try {
+          this.storage.remove(ACCOUNT_KEY)
+        } catch {
+          // 存储不可用也不影响本次登出
+        }
+        params.delete('logout')
+        const qs = params.toString()
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`,
+        )
+      }
+    }
     // 刷新后 token 还在 → 恢复账号名并重建协调器。
     const restored = this.readAccount()
     if (this.auth.isLoggedIn && restored) this.attach(restored)

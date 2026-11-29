@@ -92,3 +92,13 @@ class AdminSessionAPITest(APITestCase):
     def test_anonymous_unauthorized(self):
         resp = self.client.post("/api/auth/admin-session/")
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_logout_to_game_clears_session_and_redirects(self):
+        staff = User.objects.create_user(
+            "403b", password="temp123456", is_staff=True
+        )
+        self.client.force_login(staff)
+        resp = self.client.get("/admin/logout-to-game/")
+        self.assertEqual(resp.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(resp.url, "/?logout=1")
+        self.assertNotIn("_auth_user_id", self.client.session)
