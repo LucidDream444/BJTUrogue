@@ -1309,16 +1309,16 @@ export class BattleScene extends Phaser.Scene {
     this.updateHud()
     const ended = !this.session.player.model.alive
     // 结算面板铺上去之后就不需要这行兜底文字了（面板上的信息更全）。
-    // 只有成长表读不出来、结算建不出来时，才退回原来那套"按 R 重新开始"。
+    // 只有成长表读不出来、结算建不出来时，才退回无结算面板的兜底提示。
     const fallbackNotice = ended && this.settlementAdapter === null
     this.deathNotice.setVisible(fallbackNotice)
     if (fallbackNotice) {
       this.deathNotice.setText(
         this.gameWon
-          ? `奶龙已击败 · 本局通关！\n按 R 重新开始`
+          ? `奶龙已击败 · 本局通关！`
           : this.session.player.model.deathCause === 'water'
-            ? '落水身亡\n按 R 重新开始'
-            : '你倒下了\n按 R 重新开始',
+            ? '落水身亡'
+            : '你倒下了',
       )
       const camera = this.cameras.main
       this.deathNotice.setPosition(camera.width / 2, camera.height / 2)
@@ -2702,8 +2702,8 @@ export class BattleScene extends Phaser.Scene {
     this.endRun('cleared')
     this.notice.setText(
       this.mode === 'bossrush'
-        ? '奶龙已击败 · BOSSRUSH 通关 · 按 R 开始新一局'
-        : '奶龙已击败 · 本局通关 · 按 R 开始新一局',
+        ? '奶龙已击败 · BOSSRUSH 通关'
+        : '奶龙已击败 · 本局通关',
     )
   }
 
@@ -3004,11 +3004,7 @@ export class BattleScene extends Phaser.Scene {
   }
   private bindKeys(): void {
     const k = this.input.keyboard
-    // `R` = **先结算、再重开**（见 `restartRun`）—— 不再是"把这一局白扔"的调试键
-    k?.on('keydown-R', () => {
-      if (this.encounterCodex?.isOpen || this.grabbing) return
-      this.restartRun()
-    })
+    // 重开只走结算界面的按钮；不再提供 R 快捷键。
     k?.on('keydown-E', () => {
       if (this.encounterCodex?.isOpen || this.flow?.phase !== 'playing') return
       if (this.loot.replacementPending) {
@@ -3176,17 +3172,16 @@ export class BattleScene extends Phaser.Scene {
     this.session.enemies.despawnAll()
     this.session.bus.emit('run_result_ready', snapshot)
     if (!this.settlementAdapter) {
-      this.deathNotice.setText(outcome === 'cleared' ? '奶龙已击败 · 按 R 重开' : '本局已结束 · 按 R 重开')
+      this.deathNotice.setText(outcome === 'cleared' ? '奶龙已击败 · 本局通关' : '本局已结束')
         .setPosition(this.cameras.main.width / 2, this.cameras.main.height / 2).setVisible(true)
     }
   }
 
   /**
-   * `R`：**先结算、再重开**。一次按键不再把这一局白扔。
+   * 重开一局：由结算界面的 `restart` 动作调用（不再绑定 R 键）。
    *
-   * - 死亡 / 通关之后（面板已经开着）：结算早就发生过了，直接重开；
-   * - 局进行中：记一次「主动退出」的账再重开 —— 面板在同一个 tick 里就被场景
-   *   重启拆掉了，所以看不到它，但这一局的收益已经进了档。
+   * - 死亡 / 通关之后：结算已经发生，直接重开；
+   * - 局进行中若被调用：先记一次「主动退出」的账再重开。
    */
   private restartRun(): void {
     if (!this.runEnded) this.endRun('quit')
