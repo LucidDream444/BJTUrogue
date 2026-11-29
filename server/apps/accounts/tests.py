@@ -38,6 +38,13 @@ class ClaimServiceTest(APITestCase):
         with self.assertRaises(ClaimConflictError):
             ClaimService.claim(self.user_b, ANON)
 
+    def test_same_user_can_claim_multiple_anon_ids(self):
+        other = "11111111-1111-4111-8111-111111111111"
+        p1 = ClaimService.claim(self.user_a, ANON)
+        p2 = ClaimService.claim(self.user_a, other)
+        self.assertEqual(p1.user_id, self.user_a.id)
+        self.assertEqual(p2.user_id, self.user_a.id)
+
 
 class AuthAPITest(APITestCase):
     def test_register_then_obtain_token(self):
