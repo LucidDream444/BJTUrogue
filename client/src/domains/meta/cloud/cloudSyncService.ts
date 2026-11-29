@@ -69,6 +69,11 @@ export class CloudSyncService {
     this.detach()
   }
 
+  /** 场景关闭时退订；**不清 token / 账号**，下次进入场景还能恢复登录。 */
+  dispose(): void {
+    this.detach()
+  }
+
   /** 立即同步一次。未登录返回 offline。 */
   async sync(): Promise<CloudSyncRunResult> {
     if (!this.coordinator) return { kind: 'offline', message: '未登录' }

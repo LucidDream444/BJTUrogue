@@ -106,6 +106,7 @@ export interface MainMenuData {
 export class MainMenuScene extends Phaser.Scene {
   private store!: ProfileStore
   private disposeCloudAuth: (() => void) | null = null
+  private cloudSync: CloudSyncService | null = null
   private state: MenuState = createMenuState()
   private onExit: (() => void) | undefined
   private requestedInitialScreen: 'main' | 'upgrade' = 'main'
@@ -284,17 +285,23 @@ export class MainMenuScene extends Phaser.Scene {
     this.bindInput()
     this.rebuild()
     this.mountCloudAuth()
+    // Phaser 不会自动调用名为 `shutdown` 的方法；必须显式监听 SHUTDOWN。
+    // 漏了这一步，第一次进战斗后登录门/徽章会留在 DOM 里，第二次进主菜单
+    // 会再挂一套（复现时能看到两套）。
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown())
   }
 
   /** 账号云同步的简陋 UI(正式版由 D4 接替)。 */
   private mountCloudAuth(): void {
-    const cloud = new CloudSyncService(this.store)
-    this.disposeCloudAuth = mountCloudAuthOverlay(cloud)
+    this.cloudSync = new CloudSyncService(this.store)
+    this.disposeCloudAuth = mountCloudAuthOverlay(this.cloudSync)
   }
 
   shutdown(): void {
     this.disposeCloudAuth?.()
     this.disposeCloudAuth = null
+    this.cloudSync?.dispose()
+    this.cloudSync = null
   }
 
   // ------------------------------------------------------------------ 输入

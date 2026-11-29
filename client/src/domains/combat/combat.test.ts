@@ -178,6 +178,19 @@ describe('expanded weapon roster', () => {
     bad.weapons[0].id = 'not_a_weapon'
     expect(() => parseCombatConfig(bad)).toThrow()
   })
+  it('每次解析都返回独立配置：上一局的改动不会污染缓存', () => {
+    // BOSSRUSH 会把 talents.maxOwned 改成 16，弈川会把 go_stone push 进 weapons。
+    // 解析结果必须是这一局自己的副本，否则第二次 parse 会读到被改过的缓存，
+    // 直接抛「天赋规则无效」——表现为第二次进 BOSSRUSH 卡死。
+    const raw = read('combat.json')
+    const first = parseCombatConfig(raw)
+    const originalMaxOwned = first.talents!.maxOwned
+    first.talents!.maxOwned = 16
+    first.weapons.push({ ...first.weapons[0]!, id: 'go_stone' })
+    const second = parseCombatConfig(raw)
+    expect(second.talents!.maxOwned).toBe(originalMaxOwned)
+    expect(second.weapons.some((w) => w.id === 'go_stone')).toBe(false)
+  })
 })
 
 describe('pulse loadout balance', () => {

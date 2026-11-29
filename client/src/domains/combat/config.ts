@@ -739,7 +739,14 @@ export function validateTalentFx(raw: unknown): TalentFxConfig {
 }
 
 export function parseCombatConfig(raw: unknown): CombatConfig {
-  const c = raw as CombatConfig
+  // 配置是纯 JSON，先深拷贝一份再校验/返回。BOSSRUSH 会改 `talents.maxOwned`
+  // （16 vs 普通闯关的 12），弈川入场会把 `go_stone` push 进 `weapons`。
+  // 如果直接返回 Phaser `cache.json` 里的同一个对象，这些改动会留在缓存里：
+  // 第二次进战斗时 `maxOwned` 已不等于 `1 + floorChoices` 之和，本函数会抛
+  // 「天赋规则无效」，`BattleScene.create` 中断，表现为第二次进 BOSSRUSH 卡死。
+  const c = raw && typeof raw === 'object'
+    ? structuredClone(raw) as CombatConfig
+    : raw as CombatConfig
   if (!c || c.schemaVersion !== 1 || !Array.isArray(c.weapons) || c.weapons.length < 2)
     throw new Error('combat: schemaVersion/武器配置无效')
   const numeric = (obj: object, path: string) => {
