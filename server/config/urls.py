@@ -3,7 +3,7 @@ from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from apps.feedback.views import dashboard as staff_dashboard
+from apps.feedback.views import AdminOverviewView, dashboard as staff_dashboard
 
 
 def health(request):
@@ -22,4 +22,5 @@ urlpatterns = [
     path("api/profile/save/", include("apps.cloudsave.urls")),
     path("api/release/", include("apps.release.urls")),
     path("api/leaderboard/", include("apps.leaderboard.urls")),
+    path("api/admin/overview/", AdminOverviewView.as_view(), name="admin-overview"),
 ]

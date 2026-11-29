@@ -5,9 +5,10 @@
  * 登录后会自动订阅 store 的 `saved` 事件做异步上传(战斗结算落盘后触发)。
  * 账号名(accountKey)与 token 一起持久化,刷新页面后能自动恢复会话。
  */
+import type { AdminOverview } from '../admin/adminTypes'
 import type { ProfileStore } from '../profile/ProfileStore'
 import { LocalStorageProfileStorage } from '../profile/storage'
-import type { FetchLike } from './api'
+import { apiUrl, HttpError, jsonRequest, type FetchLike } from './api'
 import { AuthSession, type AuthStorage } from './auth'
 import { CloudSyncCoordinator } from './coordinator'
 import { CloudSyncMetaStore } from './metadata'
@@ -78,6 +79,33 @@ export class CloudSyncService {
   async sync(): Promise<CloudSyncRunResult> {
     if (!this.coordinator) return { kind: 'offline', message: '未登录' }
     return this.coordinator.sync()
+  }
+
+  /**
+   * staff 账号用游戏 JWT 读取管理概览；非 staff、未登录或网络失败一律返回 null。
+   * 这是附加查询，不参与游戏循环，失败不影响游戏。
+   */
+  async fetchAdminOverview(): Promise<AdminOverview | null> {
+    if (!this.auth.isLoggedIn) return null
+    const request = (): Promise<AdminOverview> =>
+      jsonRequest<AdminOverview>(this.fetchImpl, apiUrl('admin/overview/'), {
+        method: 'GET',
+        token: this.auth.accessToken,
+      })
+    try {
+      return await request()
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 401) {
+        if (await this.auth.refresh()) {
+          try {
+            return await request()
+          } catch {
+            return null
+          }
+        }
+      }
+      return null
+    }
   }
 
   private attach(username: string): void {

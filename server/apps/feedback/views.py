@@ -3,8 +3,11 @@ from django.contrib.auth import get_user_model
 from django.db.models import Count
 from django.shortcuts import render
 from rest_framework import generics
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.cloudsave.models import CloudSave
 
@@ -19,9 +22,8 @@ class FeedbackCreateAPIView(generics.CreateAPIView):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
 
-@staff_member_required(login_url="/admin/login/")
-def dashboard(request):
-    """维护看板：账号数、云存档数、按分类统计的 BUG 工单和最新工单。"""
+def _overview_data():
+    """看板与 JWT 管理接口共用的一份统计。"""
     User = get_user_model()
     category_counts = dict(
         FeedbackTicket.objects.values_list("category").annotate(n=Count("id"))
@@ -30,7 +32,7 @@ def dashboard(request):
         {"value": value, "label": label, "count": category_counts.get(value, 0)}
         for value, label in FeedbackCategory.choices
     ]
-    context = {
+    return {
         "user_count": User.objects.count(),
         "cloud_save_count": CloudSave.objects.count(),
         "ticket_count": FeedbackTicket.objects.count(),
@@ -42,4 +44,40 @@ def dashboard(request):
             "player__user"
         ).order_by("-created_at")[:20],
     }
-    return render(request, "feedback/dashboard.html", context)
+
+
+@staff_member_required(login_url="/admin/login/")
+def dashboard(request):
+    """维护看板：账号数、云存档数、按分类统计的 BUG 工单和最新工单。"""
+    return render(request, "feedback/dashboard.html", _overview_data())
+
+
+class AdminOverviewView(APIView):
+    """游戏内管理面板：用游戏登录的 JWT 读取概览，不需要再登一次 Django Admin。"""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not request.user.is_staff:
+            raise PermissionDenied("需要管理员权限")
+        data = _overview_data()
+        data["latest_tickets"] = [
+            {
+                "id": str(ticket.id),
+                "title": ticket.title,
+                "category": ticket.category,
+                "category_label": ticket.get_category_display(),
+                "severity": ticket.severity,
+                "severity_label": ticket.get_severity_display(),
+                "status": ticket.status,
+                "status_label": ticket.get_status_display(),
+                "player_name": (
+                    ticket.player.user.username
+                    if ticket.player.user
+                    else "匿名玩家"
+                ),
+                "created_at": ticket.created_at.isoformat(),
+            }
+            for ticket in data["latest_tickets"]
+        ]
+        return Response(data)

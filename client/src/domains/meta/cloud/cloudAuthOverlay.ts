@@ -5,7 +5,10 @@
  */
 import type { CloudSyncService } from './cloudSyncService'
 
-export function mountCloudAuthOverlay(cloud: CloudSyncService): () => void {
+export function mountCloudAuthOverlay(
+  cloud: CloudSyncService,
+  onAuthChange?: () => void,
+): () => void {
   // 全屏门槛
   const gate = document.createElement('div')
   gate.style.cssText =
@@ -82,6 +85,7 @@ export function mountCloudAuthOverlay(cloud: CloudSyncService): () => void {
       badge.style.display = 'none'
       username.focus()
     }
+    onAuthChange?.()
   }
 
   async function run(label: string, fn: () => Promise<void>): Promise<void> {
