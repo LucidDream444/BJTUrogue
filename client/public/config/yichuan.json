@@ -5,7 +5,7 @@
     "delayMs": 1500,
     "extent": 216,
     "halfWidth": 72,
-    "damage": 1000,
+    "damage": 110,
     "effectMs": 700
   },
   "weapon": {

@@ -90,6 +90,7 @@ import { THEME, fontPx } from '../ui/theme'
 
 /** 场景 key。宿主注册时用它。 */
 export const MAIN_MENU_SCENE_KEY = 'MainMenu'
+const LOCAL_PLAY_REGISTRY_KEY = 'meta.local-play'
 
 /** 宿主（测试场 / 将来的 `main.ts`）能传进来的东西 */
 export interface MainMenuData {
@@ -300,8 +301,16 @@ export class MainMenuScene extends Phaser.Scene {
   /** 账号云同步的简陋 UI(正式版由 D4 接替)。 */
   private mountCloudAuth(): void {
     this.cloudSync = new CloudSyncService(this.store)
-    this.disposeCloudAuth = mountCloudAuthOverlay(this.cloudSync, () =>
-      this.refreshAdminEntry(),
+    this.disposeCloudAuth = mountCloudAuthOverlay(
+      this.cloudSync,
+      () => this.refreshAdminEntry(),
+      {
+        initialLocalMode: this.registry.get(LOCAL_PLAY_REGISTRY_KEY) === true,
+        onLocalModeChange: (active) => {
+          if (active) this.registry.set(LOCAL_PLAY_REGISTRY_KEY, true)
+          else this.registry.remove(LOCAL_PLAY_REGISTRY_KEY)
+        },
+      },
     )
   }
 

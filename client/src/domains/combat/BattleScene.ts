@@ -6,7 +6,7 @@ import {
   registerAnimations,
   textureKeyFor,
 } from '@/core/assets'
-import { parseConfigBundle, type ConfigBundle, type Difficulty } from '@/core/config'
+import { DIFFICULTIES, parseConfigBundle, type ConfigBundle, type Difficulty } from '@/core/config'
 import type { EnemyKind, RunResultCommitted } from '@/core/events'
 import { Rng } from '@/core/rng'
 import { hideLoading, setLoadingProgress, showLoading } from '@/core/loadingOverlay'
@@ -195,6 +195,8 @@ export interface SkillLabState {
   characterName: string
   skillName: string
   level: number
+  difficulty: Difficulty
+  difficultyLabel: string
   lines: readonly string[]
 }
 
@@ -230,8 +232,6 @@ export class BattleScene extends Phaser.Scene {
   private statusHud!: StatusHud
   private notice!: Phaser.GameObjects.Text
   private deathNotice!: Phaser.GameObjects.Text
-  /** 窗口失焦/切走导致 `hidden` 暂停时的提示；暂停菜单开着时不显示。 */
-  private pauseNotice!: Phaser.GameObjects.Text
   private runCoinHud!: Phaser.GameObjects.Container
   private runCoinText!: Phaser.GameObjects.Text
   private gameWon = false
@@ -942,6 +942,7 @@ export class BattleScene extends Phaser.Scene {
           // 这里只做映射。
           snapshot: () => ({
             characterId: this.flow?.context.characterId ?? this.store.profile.selected.characterId,
+            difficulty: this.label(),
             hp: Math.round(this.session.player.model.hp),
             maxHp: this.session.player.model.maxHp,
             shield: Math.round(this.session.player.model.shield),
@@ -953,6 +954,18 @@ export class BattleScene extends Phaser.Scene {
           }),
         },
       })
+      const unsubscribeHiddenPause = this.session.bus.on('app_paused', ({ reason }) => {
+        if (
+          reason !== 'hidden' ||
+          this.pauseMenu.isOpen ||
+          this.session.reasons.size !== 1 ||
+          this.runEnded ||
+          this.flow?.phase !== 'playing'
+        ) return
+        // 窗口失焦也只使用同一个精致暂停菜单，不再显示旧的简单提示块。
+        this.pauseMenu.show()
+      })
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, unsubscribeHiddenPause)
       this.encounterCodex = new EncounterCodexOverlay({
         scene: this,
         bus: this.session.bus,
@@ -1063,6 +1076,8 @@ export class BattleScene extends Phaser.Scene {
       characterName: characterById(characterId)?.name ?? characterId,
       skillName: character.skill.name,
       level,
+      difficulty: this.difficulty,
+      difficultyLabel: this.label(),
       lines: this.skillLabLines(character.skill.kind, rank),
     }
   }
@@ -1102,6 +1117,22 @@ export class BattleScene extends Phaser.Scene {
     return true
   }
 
+  /** 测试场专用难度切换；切换后重开本局，角色与技能等级保持不变。 */
+  changeSkillLabDifficulty(delta: number): boolean {
+    if (!this.skillLab) return false
+    const current = DIFFICULTIES.indexOf(this.difficulty)
+    const next = DIFFICULTIES[(current + delta + DIFFICULTIES.length) % DIFFICULTIES.length]
+    if (!next) return false
+    this.restartDifficulty(next)
+    return true
+  }
+
+  /** 测试 HUD 锚点：小地图下方，并为局内金币条留出空间。 */
+  skillLabHudAnchor(): { x: number; y: number } | null {
+    if (!this.skillLab) return null
+    return this.minimap.belowPanel(this.cameras.main, 48)
+  }
+
   private skillLabLines(
     kind: 'haste' | 'dash' | 'summon' | 'performance' | 'chess',
     rank: {
@@ -1133,7 +1164,7 @@ export class BattleScene extends Phaser.Scene {
       manaCost: number
     },
   ): string[] {
-    if (kind === 'chess') return ['4颗棋子 · 每30秒补满', 'Space 布棋 · 左键落子', '延迟1.5秒 · 大范围十字爆炸']
+    if (kind === 'chess') return [`每颗 ${rank.pageDamage} 伤害 · 4颗棋子`, 'Space 布棋 · 左键落子', '延迟1.5秒 · 大范围十字爆炸']
     if (kind === 'haste') {
       return [
         `冷却 ${rank.cooldownMs / 1000}s`,
@@ -2839,17 +2870,6 @@ export class BattleScene extends Phaser.Scene {
         camera.height * camera.originY * (1 - 1 / camera.zoom) + (16 + 132 * uiScale) / camera.zoom,
       )
     this.deathNotice.setScale(Math.min(1, (camera.width - 32) / 320) / camera.zoom)
-    // 只有「切走窗口/点击页面外」这一种暂停才提示；暂停菜单/奖励/结算自己已有 UI。
-    const hiddenPaused =
-      this.session.reasons.has('hidden') &&
-      this.session.reasons.size === 1 &&
-      !this.pauseMenu?.isOpen &&
-      !this.runEnded &&
-      this.flow?.phase === 'playing'
-    this.pauseNotice
-      .setPosition(camera.width / 2, camera.height / 2)
-      .setScale(Math.min(1, (camera.width - 32) / 360) / camera.zoom)
-      .setVisible(hiddenPaused)
   }
 
   /* ------------------------------------------------------------ 杂项 */
@@ -2950,20 +2970,6 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(10000)
-      .setVisible(false)
-    this.pauseNotice = this.add
-      .text(0, 0, '游戏已暂停\n按 ESC 恢复游戏', {
-        fontFamily: 'Microsoft YaHei, sans-serif',
-        fontSize: '24px',
-        color: '#e8f4ff',
-        backgroundColor: '#091522e6',
-        padding: { x: 26, y: 18 },
-        align: 'center',
-        lineSpacing: 10,
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(9999)
       .setVisible(false)
     this.notice = this.add
       .text(28, 145, '', {

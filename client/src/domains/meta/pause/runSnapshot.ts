@@ -22,6 +22,8 @@
 export interface RunSnapshot {
   /** 角色 id。目录里找不到时界面直接显示这个 id（比显示空白强） */
   characterId: string
+  /** 本局难度显示名。旧宿主不传时界面显示「—」。 */
+  difficulty?: string
   hp: number
   maxHp: number
 
@@ -45,6 +47,7 @@ export interface RunSnapshot {
 export function placeholderRunSnapshot(overrides: Partial<RunSnapshot> = {}): RunSnapshot {
   return {
     characterId: 'student',
+    difficulty: '普通',
     hp: 120,
     maxHp: 120,
     shield: 30,

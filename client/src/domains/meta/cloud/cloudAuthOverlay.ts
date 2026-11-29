@@ -1,15 +1,23 @@
 /**
- * 账号登录门(简陋版):**未登录时全屏挡住游戏**,必须注册或登录后才能进入。
- * 登录成功后自动同步一次云存档,再放行进入游戏;角落留一个「退出」按钮方便切换账号。
+ * 账号入口(简陋版):登录是可选能力,玩家也可以直接进入本地模式。
+ * 登录成功后立即放行,云存档同步在后台继续;角落保留账号/退出入口。
  * 正式 UI 由 D4 后续接替。
  */
 import type { CloudSyncService } from './cloudSyncService'
 
+export interface LocalPlayOptions {
+  initialLocalMode?: boolean
+  onLocalModeChange?: (active: boolean) => void
+}
+
 export function mountCloudAuthOverlay(
   cloud: CloudSyncService,
   onAuthChange?: () => void,
+  localPlay: LocalPlayOptions = {},
 ): () => void {
-  // 全屏门槛
+  let localMode = localPlay.initialLocalMode === true
+
+  // 未选择本地模式时显示账号入口;本地模式不会弹出登录请求。
   const gate = document.createElement('div')
   gate.style.cssText =
     'position:fixed;inset:0;z-index:99999;background:rgba(9,11,19,0.97);' +
@@ -27,7 +35,7 @@ export function mountCloudAuthOverlay(
   card.appendChild(title)
 
   const subtitle = document.createElement('div')
-  subtitle.textContent = '注册或登录后才能进入游戏'
+  subtitle.textContent = '登录可使用云存档；也可以直接本地游玩'
   subtitle.style.cssText = 'font-size:13px;opacity:0.7;text-align:center;margin-bottom:6px'
   card.appendChild(subtitle)
 
@@ -53,6 +61,15 @@ export function mountCloudAuthOverlay(
   row.appendChild(loginBtn)
   card.appendChild(row)
 
+  const localBtn = btn('本地游玩（不登录）', '#4d5568')
+  localBtn.style.flex = 'none'
+  card.appendChild(localBtn)
+
+  const localHint = document.createElement('div')
+  localHint.textContent = '本地进度保存在当前浏览器；云存档和排行榜需要登录。'
+  localHint.style.cssText = 'font-size:12px;opacity:0.55;text-align:center'
+  card.appendChild(localHint)
+
   document.body.appendChild(gate)
 
   // 关键:Phaser 在 window 上 addCapture 了 SPACE/BACKSPACE/ENTER 等键并 preventDefault,
@@ -61,7 +78,7 @@ export function mountCloudAuthOverlay(
     gate.addEventListener(evt, (e) => e.stopPropagation())
   }
 
-  // 已登录时的小角标(退出用)
+  // 已登录或本地游玩时的小角标。
   const badge = document.createElement('div')
   badge.style.cssText =
     'position:fixed;top:120px;left:16px;right:auto;z-index:99999;display:none;align-items:center;' +
@@ -70,39 +87,67 @@ export function mountCloudAuthOverlay(
     'border-radius:6px;font:13px system-ui,sans-serif'
   const badgeName = document.createElement('span')
   badge.appendChild(badgeName)
-  const logoutBtn = btn('退出', '#5a3a4a')
-  logoutBtn.style.cssText = 'padding:3px 8px;border-radius:4px;border:1px solid #666;background:#3a2a35;color:#e8e8f0;cursor:pointer;font:12px system-ui,sans-serif'
-  badge.appendChild(logoutBtn)
+  const badgeActionBtn = btn('退出', '#5a3a4a')
+  badgeActionBtn.style.cssText =
+    'flex:none;padding:3px 8px;border-radius:4px;border:1px solid #666;' +
+    'background:#3a2a35;color:#e8e8f0;cursor:pointer;font:12px system-ui,sans-serif'
+  badge.appendChild(badgeActionBtn)
   document.body.appendChild(badge)
+
+  function setLocalMode(active: boolean): void {
+    localMode = active
+    localPlay.onLocalModeChange?.(active)
+  }
 
   function refresh(): void {
     if (cloud.isLoggedIn) {
+      setLocalMode(false)
       gate.style.display = 'none'
       badge.style.display = 'flex'
       badgeName.textContent = `已登录：${cloud.currentAccountKey ?? ''}`
+    } else if (localMode) {
+      gate.style.display = 'none'
+      badge.style.display = 'flex'
+      badgeName.textContent = '本地模式 · 进度仅保存在此浏览器'
     } else {
       gate.style.display = 'flex'
       badge.style.display = 'none'
       username.focus()
     }
+    if (cloud.isLoggedIn) {
+      badgeActionBtn.textContent = '退出'
+      badgeActionBtn.style.background = '#3a2a35'
+    } else {
+      badgeActionBtn.textContent = '登录 / 注册'
+      badgeActionBtn.style.background = '#3a5a8c'
+    }
     onAuthChange?.()
+  }
+
+  async function finishAccountEntry(label: string): Promise<void> {
+    // 管理员仍走后台跳转；普通玩家的云同步完全在后台，不阻塞进游戏。
+    const adminUrl = await cloud.openAdminSession()
+    if (adminUrl) {
+      status.textContent = '管理员登录成功，正在进入管理后台…'
+      window.location.assign(adminUrl)
+      return
+    }
+    status.textContent = `${label}成功，正在后台同步云存档…`
+    const result = await cloud.sync()
+    status.textContent = `云同步结果：${result.kind}`
   }
 
   async function run(label: string, fn: () => Promise<void>): Promise<void> {
     status.textContent = `${label}中…`
     try {
       await fn()
-      // 管理员账号：把 JWT 桥接成 Django session，直接进完整管理后台。
-      const adminUrl = await cloud.openAdminSession()
-      if (adminUrl) {
-        status.textContent = '管理员登录成功，正在进入管理后台…'
-        window.location.assign(adminUrl)
-        return
-      }
-      status.textContent = `${label}成功,正在同步…`
-      const r = await cloud.sync()
-      status.textContent = `同步结果:${r.kind}`
+      status.textContent = `${label}成功`
       refresh()
+      void finishAccountEntry(label).catch((err: unknown) => {
+        status.textContent =
+          `已登录，云同步暂不可用：${err instanceof Error ? err.message : String(err)}`
+        console.warn('[云存档] 后台同步失败，不影响游戏', err)
+      })
     } catch (err) {
       status.textContent = `${label}失败:${err instanceof Error ? err.message : String(err)}`
       console.error(`[云存档] ${label}失败`, err)
@@ -133,8 +178,16 @@ export function mountCloudAuthOverlay(
     }
     void run('登录', () => cloud.login(username.value.trim(), password.value))
   }
-  logoutBtn.onclick = () => {
-    cloud.logout()
+  localBtn.onclick = () => {
+    setLocalMode(true)
+    status.textContent = ''
+    refresh()
+  }
+  badgeActionBtn.onclick = () => {
+    if (cloud.isLoggedIn) {
+      cloud.logout()
+    }
+    setLocalMode(false)
     username.value = ''
     password.value = ''
     status.textContent = ''
