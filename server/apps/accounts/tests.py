@@ -51,6 +51,15 @@ class AuthAPITest(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertIn("access", resp.data)
 
+    def test_token_login_updates_last_login(self):
+        User.objects.create_user("u2", password="supersecret123")
+        self.assertIsNone(User.objects.get(username="u2").last_login)
+        resp = self.client.post(
+            "/api/auth/token/", {"username": "u2", "password": "supersecret123"}
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(User.objects.get(username="u2").last_login)
+
     def test_claim_endpoint(self):
         User.objects.create_user("u1", password="supersecret123")
         token = self.client.post(

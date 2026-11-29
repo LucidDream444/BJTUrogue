@@ -122,4 +122,6 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
     "AUTH_HEADER_TYPES": ("Bearer",),
+    # 游戏登录走 JWT；默认不写 User.last_login，管理看板会一直显示“从未登录”。
+    "UPDATE_LAST_LOGIN": True,
 }
