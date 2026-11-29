@@ -5,6 +5,7 @@
  * 登录后会自动订阅 store 的 `saved` 事件做异步上传(战斗结算落盘后触发)。
  * 账号名(accountKey)与 token 一起持久化,刷新页面后能自动恢复会话。
  */
+import { getOrCreateAnonId } from '../net/anonId'
 import type { ProfileStore } from '../profile/ProfileStore'
 import { LocalStorageProfileStorage } from '../profile/storage'
 import { apiUrl, HttpError, jsonRequest, type FetchLike } from './api'
@@ -65,6 +66,11 @@ export class CloudSyncService {
 
   get currentAccountKey(): string | null {
     return this.accountKey
+  }
+
+  /** 反馈等附加请求可复用当前游戏登录的 access token。 */
+  get accessToken(): string | null {
+    return this.auth.accessToken
   }
 
   async register(username: string, password: string): Promise<void> {
@@ -129,8 +135,27 @@ export class CloudSyncService {
     }
   }
 
+  /** 把本设备的匿名 ID 绑到当前账号，让排行榜/反馈显示真实用户名。 */
+  private claimAnonId(): void {
+    if (!this.auth.isLoggedIn) return
+    const anonId = getOrCreateAnonId(this.storage)
+    const request = (): Promise<unknown> =>
+      jsonRequest(this.fetchImpl, apiUrl('auth/claim/'), {
+        method: 'POST',
+        token: this.auth.accessToken,
+        body: { anon_id: anonId },
+      })
+    void request().catch(async (err: unknown) => {
+      if (err instanceof HttpError && err.status === 401 && (await this.auth.refresh())) {
+        await request().catch(() => {})
+      }
+    })
+  }
+
   private attach(username: string): void {
     this.accountKey = username
+    // 登录/恢复会话时把匿名 ID 绑到账号；失败只影响显示名，不影响游戏。
+    this.claimAnonId()
     const metaStore = new CloudSyncMetaStore(this.storage, username)
     const transport = createHttpCloudSyncTransport(this.auth, this.fetchImpl)
     this.coordinator = new CloudSyncCoordinator({

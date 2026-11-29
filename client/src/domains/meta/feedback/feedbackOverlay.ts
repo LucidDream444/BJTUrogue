@@ -16,7 +16,10 @@ const MUTED = '#596580'
 const LINE = '#c2c8da'
 const ACCENT = '#445ac0'
 
-export function mountFeedbackOverlay(onClose?: () => void): () => void {
+export function mountFeedbackOverlay(
+  onClose?: () => void,
+  accessToken?: () => string | null,
+): () => void {
   let closed = false
   const cleanup = (): void => {
     if (closed) return
@@ -112,6 +115,7 @@ export function mountFeedbackOverlay(onClose?: () => void): () => void {
       title: t,
       description: d,
       reproSteps: repro.value,
+      token: accessToken?.() ?? null,
     })
       .then(() => {
         status.style.color = '#2f6f5f'

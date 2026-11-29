@@ -38,6 +38,26 @@ class FeedbackSubmitTest(APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_authenticated_submission_links_user(self):
+        user = get_user_model().objects.create_user(
+            "bugreporter", password="temp123456"
+        )
+        self.client.force_authenticate(user)
+        resp = self.client.post(
+            "/api/feedback/",
+            {
+                "anon_id": ANON,
+                "category": "crash",
+                "title": "登录后的反馈",
+                "description": "d",
+                "client_version": "0.3.1",
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        ticket = FeedbackTicket.objects.get()
+        self.assertEqual(ticket.player.user_id, user.id)
+
 
 class WorkflowTest(APITestCase):
     def setUp(self):

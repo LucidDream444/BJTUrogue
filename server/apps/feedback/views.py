@@ -1,5 +1,6 @@
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError
 from django.db.models import Count
 from django.shortcuts import render
 from rest_framework import generics
@@ -9,6 +10,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.services import ClaimConflictError, ClaimService, InvalidAnonIdError
 from apps.cloudsave.models import CloudSave
 
 from .models import FeedbackCategory, FeedbackTicket, TicketStatus
@@ -20,6 +22,22 @@ class FeedbackCreateAPIView(generics.CreateAPIView):
     serializer_class = FeedbackSerializer
     permission_classes = [AllowAny]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def perform_create(self, serializer):
+        # 带游戏 JWT 提交时，把工单的设备匿名档绑到当前账号，
+        # 管理看板就能显示真实用户名，而不是“匿名玩家”。
+        serializer.save()
+        user = self.request.user
+        if not (user and user.is_authenticated):
+            return
+        anon_id = self.request.data.get("anon_id")
+        if not anon_id:
+            return
+        try:
+            ClaimService.claim(user, anon_id)
+        except (ClaimConflictError, InvalidAnonIdError, IntegrityError):
+            # 已被别的账号绑定/匿名档异常：不让反馈提交失败。
+            pass
 
 
 def _overview_data():

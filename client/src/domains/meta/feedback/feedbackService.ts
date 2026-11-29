@@ -28,6 +28,8 @@ export interface FeedbackInput {
   description: string
   reproSteps?: string
   anonId?: string
+  /** 已登录时带上游戏 JWT，服务端会把工单绑到真实账号。 */
+  token?: string | null
 }
 
 const DEFAULT_FETCH: FetchLike = (input, init) => fetch(input, init)
@@ -44,6 +46,7 @@ export async function submitFeedback(
 ): Promise<void> {
   await jsonRequest(fetchImpl, apiUrl('feedback/'), {
     method: 'POST',
+    token: input.token,
     body: {
       anon_id: input.anonId ?? getOrCreateAnonId(),
       category: input.category,

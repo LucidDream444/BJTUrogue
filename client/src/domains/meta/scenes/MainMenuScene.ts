@@ -330,9 +330,12 @@ export class MainMenuScene extends Phaser.Scene {
   /** 左栏的 BUG 反馈入口。 */
   private openFeedback(): void {
     this.disposeFeedback?.()
-    this.disposeFeedback = mountFeedbackOverlay(() => {
-      this.disposeFeedback = null
-    })
+    this.disposeFeedback = mountFeedbackOverlay(
+      () => {
+        this.disposeFeedback = null
+      },
+      () => this.cloudSync?.accessToken ?? null,
+    )
   }
 
   shutdown(): void {
