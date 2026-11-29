@@ -32,7 +32,7 @@
 import type { Difficulty } from '@/core/config'
 
 /** 当前 schema 版本。**改字段语义时加一**，并在 `migrate.ts` 里补一步迁移。 */
-export const PROFILE_SCHEMA_VERSION = 7
+export const PROFILE_SCHEMA_VERSION = 8
 
 /** 存储 key。**只有一个，且版本不在 key 里**（理由见文件头）。 */
 export const PROFILE_STORAGE_KEY = 'bjtu-rogue:profile'
@@ -60,6 +60,8 @@ export interface ProfileSettings {
   /** 0..1。需求 §4.5 默认 80% */
   sfxVolume: number
   displayMode: DisplayMode
+  /** 是否播放 BOSS 释放技能时的专属音效/语音；默认开启。 */
+  bossSkillSfx: boolean
 }
 
 /**

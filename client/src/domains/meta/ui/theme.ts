@@ -29,6 +29,8 @@ export const ARCHIVE_THEME = {
   brass: 0x8a97b7, cyan: 0x445ac0, violet: 0x6576ba, locked: 0xb0b4c0,
   page: 0xf6f4ef, pageText: '#29344f', pageMuted: '#596580', pageBlue: '#445ac0',
   paper: '#29344f', muted: '#596580', dim: '#71809a', energy: '#445ac0',
+  // 深色书封/电梯等暗底专用的浅色文字；不要拿 paper/muted 直接用在暗底上。
+  onDark: { text: '#eef2fb', muted: '#b9c5dc', dim: '#8492ad', accent: '#9db4ff' },
   darkText: '#29344f', warning: '#ad453f', white: '#f9f8f3',
   cobalt: 0x445ac0, charcoal: 0x292f3b, coral: 0xe97e72,
   codex: {

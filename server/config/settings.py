@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.feedback",
     "apps.telemetry",
     "apps.release",
+    "apps.leaderboard",
 ]
 
 MIDDLEWARE = [

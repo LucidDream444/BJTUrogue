@@ -61,8 +61,9 @@ export function mountCloudAuthOverlay(cloud: CloudSyncService): () => void {
   // 已登录时的小角标(退出用)
   const badge = document.createElement('div')
   badge.style.cssText =
-    'position:fixed;top:10px;right:10px;z-index:99999;display:none;align-items:center;' +
-    'gap:8px;background:rgba(27,30,48,0.9);color:#e8e8f0;padding:6px 10px;' +
+    'position:fixed;top:120px;left:16px;right:auto;z-index:99999;display:none;align-items:center;' +
+    'justify-content:space-between;gap:8px;width:316px;max-width:calc(100vw - 32px);' +
+    'box-sizing:border-box;background:rgba(27,30,48,0.9);color:#e8e8f0;padding:6px 10px;' +
     'border-radius:6px;font:13px system-ui,sans-serif'
   const badgeName = document.createElement('span')
   badge.appendChild(badgeName)

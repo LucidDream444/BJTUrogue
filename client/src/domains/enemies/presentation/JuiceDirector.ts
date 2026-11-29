@@ -65,7 +65,7 @@ import { CatPurificationFx } from './CatPurificationFx'
 import { AnimalAttackFx } from './AnimalAttackFx'
 import { FrameExitFx } from './FrameExitFx'
 import { DeferredHitstop } from './DeferredHitstop'
-import { ASSETS, ANIMS, GRABBER_ART, TANK_ART, SPRAYER_ART, MUSCOVY_ART, NIGHTMARE_CAT_ART, BOSS_FIRST_ART, NAILONG_ART } from '@/core/assetManifest'
+import { ASSETS, ANIMS, GRABBER_ART, TANK_ART, SPRAYER_ART, MUSCOVY_ART, NIGHTMARE_CAT_ART, NAILONG_ART } from '@/core/assetManifest'
 import { bossArt } from './bossArt'
 import { textureKeyFor } from '@/core/assets'
 
@@ -413,10 +413,6 @@ export class JuiceDirector {
     const gen = e.gen ?? 0
     const realNowMs = this.clock.realNowMs
     const juice = this.bundle.enemies.enemies
-    if (e.bossStage === 2 && !e.finalBoss) {
-      const scale = this.enemies.entryOf(e.id)?.view.visualScale ?? juice.tank.visualScale
-      this.frameExits.play(e.x, e.y, scale, BOSS_FIRST_ART.texture, BOSS_FIRST_ART.states.death)
-    }
 
     // 每个表现量都从配置里取，没有一个是写在这里的常数：
     // 顿帧与创伤是**按代际递减**的（gen0 45ms/0.2 → gen2 0/0.05），

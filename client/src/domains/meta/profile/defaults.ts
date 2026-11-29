@@ -69,6 +69,7 @@ export function createDefaultProfile(): ProfileData {
       sfxVolume: 0.8,
       // 「窗口」而不是草图上的「全屏」—— 理由见文件头那条 ⚠️
       displayMode: 'windowed',
+      bossSkillSfx: true,
     },
     unlocks: {
       characters: [STARTER_CHARACTER_ID],

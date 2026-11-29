@@ -7,7 +7,7 @@ import {
   textureKeyFor,
 } from '@/core/assets'
 import { parseConfigBundle, type ConfigBundle, type Difficulty } from '@/core/config'
-import type { EnemyKind } from '@/core/events'
+import type { EnemyKind, RunResultCommitted } from '@/core/events'
 import { Rng } from '@/core/rng'
 import { hideLoading, setLoadingProgress, showLoading } from '@/core/loadingOverlay'
 import {
@@ -16,6 +16,8 @@ import {
   type CombatConfig,
   type RewardDef,
 } from '@/domains/combat/config'
+import { parseLeaderboardConfig } from '@/domains/meta/leaderboard/leaderboardConfig'
+import { submitRunScore } from '@/domains/meta/leaderboard/leaderboardService'
 import { CombatSession } from '@/domains/combat/CombatSession'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
@@ -563,6 +565,7 @@ export class BattleScene extends Phaser.Scene {
       'boss-pools.json',
       BOSS_RUSH_CONFIG_NAME,
       'rewards.json',
+      'leaderboard.json',
       // D2 的地牢生成配置：**数值 + 几何 + 楼层表**。
       // **必须走 Phaser 的 loader，不能 fetch** ——
       // 场景生命周期保证 `create()` 一定在所有加载完成之后才跑。
@@ -880,6 +883,8 @@ export class BattleScene extends Phaser.Scene {
         else this.backToMenu()
       })
       this.session.bus.on('run_result_committed', (event) => {
+        // 排行榜是附加功能：fire-and-forget，不挡结算、不 await。
+        this.submitRunToLeaderboard(event)
         if (event.runId !== this.session.runId || this.resultPresented || !this.flow?.result) return
         this.resultPresented = true
         this.session.bus.emit('settlement_requested', { runId: this.session.runId })
@@ -1170,6 +1175,7 @@ export class BattleScene extends Phaser.Scene {
     return new BossEncounterController(this, this.session, this.bossSkillsTable, {
       bounds: () => this.bossEncounterBounds(),
       sfxVolume: () => this.store?.profile.settings.sfxVolume ?? this.cfg.audio.shotVolume,
+      bossSkillSfx: () => this.store?.profile.settings.bossSkillSfx ?? true,
       // BOSSRUSH 一层多首领：一只倒下时不要顺手清掉另一只给玩家的控制效果。
       resetPlayerControlOnClear: this.mode === 'campaign',
     })
@@ -3088,6 +3094,29 @@ export class BattleScene extends Phaser.Scene {
    *
    * ⚠️ **幂等**，见 `runEnded` 那段注释。
    */
+  /** 结算提交后异步上报排行榜；失败只记日志，不影响结算或游戏循环。 */
+  private submitRunToLeaderboard(event: RunResultCommitted): void {
+    const config = parseLeaderboardConfig(this.cache.json.get('leaderboard.json'))
+    if (!config) return
+    const snapshot = event.snapshot
+    void submitRunScore({
+      snapshot: {
+        runId: snapshot.runId,
+        outcome: snapshot.outcome,
+        depth: snapshot.depth,
+        kills: snapshot.kills,
+        clearedRooms: snapshot.clearedRooms,
+        elapsedMs: snapshot.elapsedMs,
+        runCoinsSpent: snapshot.runCoinsSpent,
+      },
+      mode: this.mode,
+      difficulty: snapshot.difficulty,
+      characterId: snapshot.characterId,
+      runCoinsEarned: event.runCoinsEarned,
+      config,
+    }).catch((err: unknown) => console.warn('[leaderboard] 提交失败', err))
+  }
+
   private endRun(outcome: RunInput['outcome']): void {
     if (this.runEnded) return
     this.runEnded = true

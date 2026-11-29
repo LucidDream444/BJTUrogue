@@ -4,7 +4,7 @@ import { textureKeyFor } from '@/core/assets'
 import { ARCHIVE_THEME as A } from '../meta/ui/theme'
 import type { CombatSession } from './CombatSession'
 import type { PerformanceSnapshot } from './GoosePerformance'
-import { BOTTOM_HUD, bottomHudLayout } from './bottomHudLayout'
+import { BOTTOM_HUD, combatHudLayout } from './bottomHudLayout'
 import { hudText, paintHudPlate, placeHud } from './CombatHudSkin'
 
 /** Three dedicated text rows keep skill name, state and effects from colliding. */
@@ -126,7 +126,7 @@ export class SkillHud {
     this.performanceRoot.setVisible(false)
     this.root.setVisible(true)
     const c = this.scene.cameras.main
-    placeHud(this.root, c, bottomHudLayout(c.width, c.height).skill)
+    placeHud(this.root, c, combatHudLayout(c.width, c.height).skill)
     const signature = JSON.stringify(status)
     if (signature === this.signature) return
     this.signature = signature
@@ -156,16 +156,20 @@ export class SkillHud {
 
   private layoutPerformance(): void {
     const camera = this.scene.cameras.main
+    const layout = combatHudLayout(camera.width, camera.height)
     const width = 560
-    const scale = Math.min(1, (camera.width - 32) / width)
-    this.performanceRoot
-      .setScale(scale / camera.zoom)
-      .setPosition(
-        camera.width * camera.originX * (1 - 1 / camera.zoom) +
-          (camera.width - width * scale) / (2 * camera.zoom),
-        camera.height * camera.originY * (1 - 1 / camera.zoom) +
-          (camera.height - 16 - 106 * scale) / camera.zoom,
-      )
+    const scale = Math.min(
+      1,
+      (camera.width - 32) / width,
+      (camera.height - layout.skill.y - 18) / 106,
+    )
+    placeHud(this.performanceRoot, camera, {
+      x: BOTTOM_HUD.margin,
+      y: layout.skill.y,
+      width,
+      height: 106,
+      scale,
+    })
   }
 
   private updatePerformance(

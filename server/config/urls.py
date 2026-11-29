@@ -3,12 +3,15 @@ from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.feedback.views import dashboard as staff_dashboard
+
 
 def health(request):
     return JsonResponse({"status": "ok", "service": "bjtu-rogue-server"})
 
 
 urlpatterns = [
+    path("admin/dashboard/", staff_dashboard, name="staff-dashboard"),
     path("admin/", admin.site.urls),
     path("api/health/", health, name="health"),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
@@ -18,4 +21,5 @@ urlpatterns = [
     path("api/auth/", include("apps.accounts.urls")),
     path("api/profile/save/", include("apps.cloudsave.urls")),
     path("api/release/", include("apps.release.urls")),
+    path("api/leaderboard/", include("apps.leaderboard.urls")),
 ]

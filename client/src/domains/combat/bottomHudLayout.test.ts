@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bottomHudLayout } from './bottomHudLayout'
+import { combatHudLayout } from './bottomHudLayout'
 
-describe('bottom HUD responsive placement', () => {
+describe('combat HUD top-left placement', () => {
   it.each([
     [320, 568],
     [390, 844],
@@ -11,7 +11,7 @@ describe('bottom HUD responsive placement', () => {
     [1920, 1080],
     [2560, 1080],
   ])('keeps both HUDs on screen and disjoint at %dx%d', (width, height) => {
-    const { loadout, skill } = bottomHudLayout(width, height)
+    const { loadout, skill } = combatHudLayout(width, height)
     for (const box of [loadout, skill]) {
       expect(box.x).toBeGreaterThanOrEqual(0)
       expect(box.y).toBeGreaterThanOrEqual(0)
@@ -25,10 +25,10 @@ describe('bottom HUD responsive placement', () => {
       Math.min(loadout.y + loadout.height, skill.y + skill.height) - Math.max(loadout.y, skill.y)
     expect(intersectWidth <= 0 || intersectHeight <= 0).toBe(true)
   })
-  it('stacks narrow screens instead of shrinking text to fit one row', () => {
-    const layout = bottomHudLayout(640, 600)
+  it('从左上往下：武器在上、技能在下', () => {
+    const layout = combatHudLayout(640, 600)
     expect(layout.stacked).toBe(true)
     expect(layout.skill.scale).toBe(1)
-    expect(layout.skill.y + layout.skill.height).toBeLessThan(layout.loadout.y)
+    expect(layout.loadout.y + layout.loadout.height).toBeLessThan(layout.skill.y)
   })
 })

@@ -111,7 +111,7 @@ describe('首次遭遇存档兼容', () => {
       original.revision = 17
       const { encounteredEnemyKinds: _missing, ...v5 } = original
       const result = migrateProfile({ ...v5, schemaVersion: 5 })
-      expect(result.outcome).toEqual({ status: 'migrated', from: 5, to: 7 })
+      expect(result.outcome).toEqual({ status: 'migrated', from: 5, to: PROFILE_SCHEMA_VERSION })
       expect(result.profile).toEqual(original)
     }
   })
@@ -126,7 +126,7 @@ describe('首次遭遇存档兼容', () => {
     original.revision = 31
     const { onboarding: _missing, ...v5 } = original
     const result = migrateProfile({ ...v5, schemaVersion: 5 })
-    expect(result.outcome).toEqual({ status: 'migrated', from: 5, to: 7 })
+    expect(result.outcome).toEqual({ status: 'migrated', from: 5, to: PROFILE_SCHEMA_VERSION })
     expect(result.profile).toEqual(original)
   })
 
