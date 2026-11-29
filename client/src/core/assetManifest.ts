@@ -51,6 +51,11 @@ export interface AssetEntry {
   frameHeight?: number
   /** `kind: 'audio'` 时列出所有格式，按优先级排列（Safari 不支持 ogg） */
   codecs?: readonly string[]
+  /**
+   * 只给测试场/素材实验室用的大图：产品启动预加载默认跳过，测试场底座
+   * 用 `includeDeferred` 显式加载。它们不该进每局战斗的 50MB。
+   */
+  defer?: boolean
 }
 
 /**
@@ -775,6 +780,7 @@ const BASE_ASSETS: readonly AssetEntry[] = [
     kind: 'image',
     width: 3840,
     height: 2160,
+    defer: true,
   },
   {
     key: 'level_3_classroom',
@@ -1783,6 +1789,7 @@ const BASE_ASSETS: readonly AssetEntry[] = [
       kind: 'image',
       width: 2048,
       height: 2048,
+      defer: true,
     },
     {
       key: 'ui_campus_fantasy_board',
@@ -1791,6 +1798,7 @@ const BASE_ASSETS: readonly AssetEntry[] = [
       kind: 'image',
       width: 2048,
       height: 2048,
+      defer: true,
     },
     {
       key: 'player_student_run',
@@ -2385,14 +2393,27 @@ export function resolveTextureKey(key: string): string {
 }
 
 /** 音效文件的实际 URL（按 codecs 顺序给候选，浏览器挑第一个能播的）。 */
+/**
+ * 给 public 下的固定文件名资源加版本查询串。
+ *
+ * JS/CSS 由 Vite 自动带哈希，但 `public/assets/` 的图片/音频文件名不变；
+ * 只有 URL 带本次构建版本，才能安全地把它们也设成一年 immutable。
+ * 测试/dev 不加查询串，保持资源路径可读、可被 node 测试直接打开。
+ */
+function versionedAssetUrl(url: string): string {
+  if (!import.meta.env.PROD || typeof __ASSET_VERSION__ !== 'string') return url
+  return `${url}?v=${encodeURIComponent(__ASSET_VERSION__)}`
+}
+
+/** 音效文件的实际 URL（按 codecs 顺序给候选，浏览器挑第一个能播的）。 */
 export function audioUrls(entry: AssetEntry): string[] {
   const codecs = entry.codecs ?? ['ogg', 'mp3']
-  return codecs.map((c) => `assets/${entry.path}.${c}`)
+  return codecs.map((c) => versionedAssetUrl(`assets/${entry.path}.${c}`))
 }
 
 /** 图片文件的实际 URL。 */
 export function imageUrl(entry: AssetEntry): string {
-  return `assets/${entry.path}`
+  return versionedAssetUrl(`assets/${entry.path}`)
 }
 
 

@@ -1,11 +1,8 @@
-"""Windows 静态资源缓存头：只给带内容哈希的构建产物长缓存。
+"""Windows 静态资源缓存头。
 
-`WHITENOISE_MAX_AGE` 是全局的，会把没有哈希的图片/音频也缓存一年；那些文件名
-不随内容变化，发布后会长期拿旧图。所以这里按路径分流：
-
-- `assets/main-<hash>.js` / `MainMenuScene-<hash>.js|css` / `test-...`：一年 immutable；
-- `/config/*.json`、`/`、`/index.html`、`/test.html`：no-cache，发布立即生效；
-- 其余 `/assets/*`（图片、音频等固定文件名）：短缓存 5 分钟。
+- 构建产物（main/MainMenuScene/test 的哈希文件）及 public 下的图片/音频：
+  一年 immutable；客户端会给 public 资源加 `?v=<build>`，版本变了就是新 URL；
+- `/config/*.json`、`/`、`/index.html`、`/test.html`、`/sw.js`：no-cache，发布立即生效。
 """
 import re
 
@@ -24,8 +21,8 @@ class GameCacheMiddleware:
 
         if _HASHED_BUILD_FILE.match(path):
             response["Cache-Control"] = "public, max-age=31536000, immutable"
-        elif path in ("/", "/index.html", "/test.html") or path.startswith("/config/"):
+        elif path in ("/", "/index.html", "/test.html", "/sw.js") or path.startswith("/config/"):
             response["Cache-Control"] = "no-cache"
         elif path.startswith("/assets/"):
-            response["Cache-Control"] = "public, max-age=300"
+            response["Cache-Control"] = "public, max-age=31536000, immutable"
         return response
