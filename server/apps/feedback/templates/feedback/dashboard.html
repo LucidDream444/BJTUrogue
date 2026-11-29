@@ -2,17 +2,15 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <title>课后勇者 · 维护看板</title>
+  <title>课后勇者 · 管理员看板</title>
   <style>
     :root { color-scheme: light; }
     body { margin: 0; padding: 28px; background: #f4f1ea; color: #222; font: 14px/1.6 system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
     h1 { margin: 0 0 4px; font-size: 24px; }
     h2 { margin: 26px 0 10px; font-size: 18px; }
-    .sub { margin: 0 0 22px; color: #666; }
-    .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
-    .card { min-width: 150px; padding: 14px 18px; background: #fff; border: 1px solid #d9d2c4; border-radius: 10px; }
-    .card b { display: block; font-size: 28px; line-height: 1.2; }
-    .card span { color: #777; }
+    .sub { margin: 0 0 18px; color: #666; }
+    .count { display: inline-block; margin: 0 0 4px; padding: 10px 16px; background: #fff; border: 1px solid #d9d2c4; border-radius: 8px; font-size: 16px; }
+    .count b { font-size: 26px; margin-left: 6px; }
     table { width: 100%; border-collapse: collapse; background: #fff; }
     th, td { padding: 8px 10px; border-bottom: 1px solid #e7e0d3; text-align: left; vertical-align: top; }
     th { background: #ece6da; font-weight: 600; white-space: nowrap; }
@@ -20,24 +18,18 @@
     .muted { color: #777; }
     .desc { margin-top: 4px; max-width: 460px; white-space: pre-wrap; line-height: 1.7; }
     .repro { margin-top: 4px; max-width: 460px; white-space: pre-wrap; color: #666; font-size: 12px; }
-    .toolbar { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
-    .toolbar a { text-decoration: none; padding: 3px 8px; border: 1px solid #c9c0ae; border-radius: 5px; background: #fff; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .toolbar a { text-decoration: none; padding: 3px 9px; border: 1px solid #c9c0ae; border-radius: 5px; background: #fff; }
     .toolbar a.current { background: #29344f; color: #fff; border-color: #29344f; }
-    .footer { margin-top: 26px; font-size: 12px; color: #777; }
   </style>
 </head>
 <body>
-  <h1>课后勇者 · 维护看板</h1>
+  <h1>课后勇者 · 管理员看板</h1>
   <p class="sub">当前登录：{{ request.user.username }} · <a href="/admin/logout-to-game/">退出并返回游戏</a></p>
 
-  <div class="cards">
-    <div class="card"><b>{{ user_count }}</b><span>账号数量</span></div>
-    <div class="card"><b>{{ cloud_save_count }}</b><span>云存档数量</span></div>
-    <div class="card"><b>{{ ticket_count }}</b><span>BUG 日志总数</span></div>
-    <div class="card"><b>{{ open_ticket_count }}</b><span>未关闭 BUG</span></div>
-  </div>
+  <p class="count">账号数量 <b>{{ user_count }}</b></p>
 
-  <h2>账号详情（最多显示 200 个）</h2>
+  <h2>账号详情</h2>
   <table>
     <thead>
       <tr><th>用户名</th><th>邮箱</th><th>管理员</th><th>启用</th><th>注册时间</th><th>最后登录</th></tr>
@@ -58,7 +50,7 @@
     </tbody>
   </table>
 
-  <h2>BUG 日志{% if selected_category %}（已按分类筛选）{% endif %}</h2>
+  <h2>BUG 日志</h2>
   <div class="toolbar">
     <a href="/admin/dashboard/" class="{% if not selected_category %}current{% endif %}">全部（{{ ticket_count }}）</a>
     {% for c in categories %}
@@ -88,10 +80,5 @@
       {% endfor %}
     </tbody>
   </table>
-
-  <p class="footer">
-    这是简化看板；需要直接操作数据库时再进
-    <a href="/admin/">高级管理（Django Admin）</a>。
-  </p>
 </body>
 </html>
