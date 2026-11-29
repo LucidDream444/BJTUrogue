@@ -3,7 +3,7 @@ import { WEAPON_ART } from '@/core/assetManifest'
 import { textureKeyFor } from '@/core/assets'
 import { ARCHIVE_THEME as A } from '../meta/ui/theme'
 import type { CombatSession } from './CombatSession'
-import { BOTTOM_HUD, bottomHudLayout } from './bottomHudLayout'
+import { BOTTOM_HUD, combatHudLayout } from './bottomHudLayout'
 import { hudText, paintHudPlate, placeHud } from './CombatHudSkin'
 
 /** Compact notebook equipment cards. All names, textures and costs come from the equipped weapon. */
@@ -42,7 +42,7 @@ export class LoadoutHud {
   }
   update(): void {
     const c = this.scene.cameras.main
-    placeHud(this.root, c, bottomHudLayout(c.width, c.height).loadout)
+    placeHud(this.root, c, combatHudLayout(c.width, c.height).loadout)
     this.slots.forEach((slot, i) => {
       const id = this.session.inventory[i]
       const weapon = id ? this.session.cfg.weapons.find((w) => w.id === id) : undefined

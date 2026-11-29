@@ -110,7 +110,7 @@ describe('同步投影', () => {
   it('上传载荷保留 C3 的完整 ProfileData 形状，但设备设置归零为默认值', () => {
     const local = profile((p) => {
       p.revision = 7
-      p.settings = { bgmVolume: 0.12, sfxVolume: 0.34, displayMode: 'fullscreen' }
+      p.settings = { bgmVolume: 0.12, sfxVolume: 0.34, displayMode: 'fullscreen', bossSkillSfx: false }
       p.currency.coins = 80
     })
     const upload = cloudProfileForUpload(local, 9)

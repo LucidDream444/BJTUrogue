@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "topN": 50,
+  "score": {
+    "perCoin": 2,
+    "perClearedRoom": 20,
+    "timeBonusSeconds": 900,
+    "timeBonusPerSecond": 1,
+    "clearBonus": 500,
+    "difficultyMultiplier": {
+      "easy": 0.8,
+      "normal": 1,
+      "hard": 1.3
+    }
+  }
+}

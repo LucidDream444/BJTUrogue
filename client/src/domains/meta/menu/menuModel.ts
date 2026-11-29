@@ -58,6 +58,7 @@ export type MenuScreen =
   | 'main'
   | 'first-run'
   | 'run-setup'
+  | 'mode-pick'
   | 'help'
   | 'settings'
   | 'upgrade'

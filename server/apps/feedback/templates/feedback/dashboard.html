@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>课后勇者 · 管理员看板</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; padding: 28px; background: #f4f1ea; color: #222; font: 14px/1.6 system-ui, -apple-system, "Microsoft YaHei", sans-serif; }
+    h1 { margin: 0 0 4px; font-size: 24px; }
+    h2 { margin: 26px 0 10px; font-size: 18px; }
+    .sub { margin: 0 0 18px; color: #666; }
+    .count { display: inline-block; margin: 0 0 4px; padding: 10px 16px; background: #fff; border: 1px solid #d9d2c4; border-radius: 8px; font-size: 16px; }
+    .count b { font-size: 26px; margin-left: 6px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e7e0d3; text-align: left; vertical-align: top; }
+    th { background: #ece6da; font-weight: 600; white-space: nowrap; }
+    a { color: #244f8f; }
+    .muted { color: #777; }
+    .desc { margin-top: 4px; max-width: 460px; white-space: pre-wrap; line-height: 1.7; }
+    .repro { margin-top: 4px; max-width: 460px; white-space: pre-wrap; color: #666; font-size: 12px; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+    .toolbar a { text-decoration: none; padding: 3px 9px; border: 1px solid #c9c0ae; border-radius: 5px; background: #fff; }
+    .toolbar a.current { background: #29344f; color: #fff; border-color: #29344f; }
+  </style>
+</head>
+<body>
+  <h1>课后勇者 · 管理员看板</h1>
+  <p class="sub">当前登录：{{ request.user.username }} · <a href="/admin/logout-to-game/">退出并返回游戏</a></p>
+
+  <p class="count">账号数量 <b>{{ user_count }}</b></p>
+
+  <h2>账号详情</h2>
+  <table>
+    <thead>
+      <tr><th>用户名</th><th>邮箱</th><th>管理员</th><th>启用</th><th>注册时间</th><th>最后登录</th></tr>
+    </thead>
+    <tbody>
+      {% for u in accounts %}
+      <tr>
+        <td>{{ u.username }}</td>
+        <td>{{ u.email|default:"-" }}</td>
+        <td>{{ u.is_staff|yesno:"是,否" }}</td>
+        <td>{{ u.is_active|yesno:"是,否" }}</td>
+        <td>{{ u.date_joined|date:"Y-m-d H:i" }}</td>
+        <td>{{ u.last_login|date:"Y-m-d H:i"|default:"从未登录" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="muted">还没有账号。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>BUG 日志</h2>
+  <div class="toolbar">
+    <a href="/admin/dashboard/" class="{% if not selected_category %}current{% endif %}">全部（{{ ticket_count }}）</a>
+    {% for c in categories %}
+    <a href="?category={{ c.value }}" class="{% if selected_category == c.value %}current{% endif %}">{{ c.label }}（{{ c.count }}）</a>
+    {% endfor %}
+  </div>
+  <table>
+    <thead>
+      <tr><th>标题 / 描述</th><th>分类</th><th>严重度</th><th>状态</th><th>提交者</th><th>时间</th></tr>
+    </thead>
+    <tbody>
+      {% for t in latest_tickets %}
+      <tr>
+        <td>
+          <strong>{{ t.title }}</strong>
+          <div class="desc">{{ t.description|linebreaksbr }}</div>
+          {% if t.repro_steps %}<div class="repro">复现：{{ t.repro_steps|linebreaksbr }}</div>{% endif %}
+        </td>
+        <td>{{ t.get_category_display }}</td>
+        <td>{{ t.get_severity_display }}</td>
+        <td>{{ t.get_status_display }}</td>
+        <td>{% if t.player.user %}{{ t.player.user.username }}{% else %}<span class="muted">匿名玩家</span>{% endif %}</td>
+        <td>{{ t.created_at|date:"Y-m-d H:i" }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="muted">这个分类还没有 BUG 日志。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

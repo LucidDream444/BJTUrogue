@@ -48,6 +48,14 @@ export const MIGRATIONS: MigrationRegistry = {
   4: migrateV4ToV5,
   5: migrateV5ToV6,
   6: (data) => ({ ...data, schemaVersion: 7, claimedAchievements: data.claimedAchievements ?? [] }),
+  7: (data) => {
+    const settings = (data.settings ?? {}) as Record<string, unknown>
+    return {
+      ...data,
+      schemaVersion: 8,
+      settings: { ...settings, bossSkillSfx: settings.bossSkillSfx ?? true },
+    }
+  },
 }
 
 /**
@@ -168,6 +176,7 @@ export function normalizeProfile(raw: unknown): ProfileData {
       bgmVolume: unit(settings.bgmVolume, fallback.settings.bgmVolume),
       sfxVolume: unit(settings.sfxVolume, fallback.settings.sfxVolume),
       displayMode: asDisplayMode(settings.displayMode, fallback.settings.displayMode),
+      bossSkillSfx: settings.bossSkillSfx !== false,
     },
     unlocks: {
       characters: idList(unlocks.characters, fallback.unlocks.characters).filter(

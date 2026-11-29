@@ -66,6 +66,8 @@ import { ProfileStore } from '../profile/ProfileStore'
 import { LocalStorageProfileStorage } from '../profile/storage'
 import { CloudSyncService } from '../cloud/cloudSyncService'
 import { mountCloudAuthOverlay } from '../cloud/cloudAuthOverlay'
+import { mountLeaderboardOverlay } from '../leaderboard/leaderboardOverlay'
+import { mountFeedbackOverlay } from '../feedback/feedbackOverlay'
 import { isUnlocked } from '../progress/progress'
 import { META_CONFIG_NAME, META_CONFIG_URL, parseMetaConfig, type MetaConfig } from '../metaConfig'
 import { buildUpgradePanel } from '../upgrade/UpgradePanel'
@@ -79,6 +81,7 @@ import {
   buildNotebookRunSetup,
   buildNotebookSettings,
   buildNotebookQuit,
+  buildNotebookModePick,
   type NotebookRunSetupParts,
   type NotebookSettingsParts,
 } from '../ui/NotebookPanels'
@@ -106,6 +109,9 @@ export interface MainMenuData {
 export class MainMenuScene extends Phaser.Scene {
   private store!: ProfileStore
   private disposeCloudAuth: (() => void) | null = null
+  private cloudSync: CloudSyncService | null = null
+  private disposeLeaderboard: (() => void) | null = null
+  private disposeFeedback: (() => void) | null = null
   private state: MenuState = createMenuState()
   private onExit: (() => void) | undefined
   private requestedInitialScreen: 'main' | 'upgrade' = 'main'
@@ -134,6 +140,7 @@ export class MainMenuScene extends Phaser.Scene {
   private static readonly OVERLAY_TITLES = {
     'first-run': '初次冒险',
     'run-setup': '出发准备',
+    'mode-pick': '选择冒险方式',
     help: '冒险手册',
     settings: '校园设置',
     upgrade: '角色升级',
@@ -284,17 +291,62 @@ export class MainMenuScene extends Phaser.Scene {
     this.bindInput()
     this.rebuild()
     this.mountCloudAuth()
+    // Phaser 不会自动调用名为 `shutdown` 的方法；必须显式监听 SHUTDOWN。
+    // 漏了这一步，第一次进战斗后登录门/徽章会留在 DOM 里，第二次进主菜单
+    // 会再挂一套（复现时能看到两套）。
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.shutdown())
   }
 
   /** 账号云同步的简陋 UI(正式版由 D4 接替)。 */
   private mountCloudAuth(): void {
-    const cloud = new CloudSyncService(this.store)
-    this.disposeCloudAuth = mountCloudAuthOverlay(cloud)
+    this.cloudSync = new CloudSyncService(this.store)
+    this.disposeCloudAuth = mountCloudAuthOverlay(this.cloudSync, () =>
+      this.refreshAdminEntry(),
+    )
+  }
+
+  /** 管理员账号用游戏 JWT 换 Django session，随后直接跳转完整 /admin/。 */
+  private refreshAdminEntry(): void {
+    const cloud = this.cloudSync
+    if (!cloud?.isLoggedIn) return
+    void cloud
+      .openAdminSession()
+      .then((url) => {
+        if (url) window.location.assign(url)
+      })
+      .catch(() => {
+        // 普通玩家/网络失败：继续留在游戏
+      })
+  }
+
+  /** 左栏的排行榜入口：打开 DOM 弹层，关闭时释放。 */
+  private openLeaderboard(): void {
+    this.disposeLeaderboard?.()
+    this.disposeLeaderboard = mountLeaderboardOverlay(() => {
+      this.disposeLeaderboard = null
+    })
+  }
+
+  /** 左栏的 BUG 反馈入口。 */
+  private openFeedback(): void {
+    this.disposeFeedback?.()
+    this.disposeFeedback = mountFeedbackOverlay(
+      () => {
+        this.disposeFeedback = null
+      },
+      () => this.cloudSync?.accessToken ?? null,
+    )
   }
 
   shutdown(): void {
     this.disposeCloudAuth?.()
     this.disposeCloudAuth = null
+    this.cloudSync?.dispose()
+    this.cloudSync = null
+    this.disposeLeaderboard?.()
+    this.disposeLeaderboard = null
+    this.disposeFeedback?.()
+    this.disposeFeedback = null
   }
 
   // ------------------------------------------------------------------ 输入
@@ -412,6 +464,12 @@ export class MainMenuScene extends Phaser.Scene {
       this.finishFirstRunTutorial(false)
       return
     }
+    // 二选一是从「出发准备」点出来的，Esc/返回应该退回出发准备，而不是回主菜单。
+    if (this.state.screen === 'mode-pick') {
+      this.state = openScreen(this.state, 'run-setup')
+      this.rebuild()
+      return
+    }
     if (this.state.screen === 'codex' && this.codexPanel?.back()) return
     const closed = closeScreen(this.state)
     if (closed) {
@@ -481,6 +539,13 @@ export class MainMenuScene extends Phaser.Scene {
     }
     this.inputGuardUntil = this.game.loop.time + 250
     this.state = createMenuState()
+    this.rebuild()
+  }
+
+  /** 「开始闯关」后先选模式：剧情（campaign）/ BOSSRUSH。 */
+  private openModePick(): void {
+    this.inputGuardUntil = this.game.loop.time + 250
+    this.state = openScreen(this.state, 'mode-pick')
     this.rebuild()
   }
 
@@ -754,9 +819,11 @@ export class MainMenuScene extends Phaser.Scene {
       }),
     )
 
-    const controlsWidth = 160
-    const controlsX = narrow ? 16 : W - controlsWidth - 16
-    const controlsY = narrow ? 120 : 16
+    // 账号徽章、角色/难度、排行榜、反馈全部排成左侧一列（徽章是 DOM，
+    // 在 cloudAuthOverlay.ts 里定位到 top:120/left:16）。标题框占 16..110。
+    const controlsWidth = narrow ? W - 32 : 316
+    const controlsX = 16
+    const controlsY = 160
     const controls = this.track(this.add.graphics())
     controls.fillStyle(THEME.color.mapInk, 0.86)
     controls.fillRoundedRect(controlsX, controlsY, controlsWidth, 94, 10)
@@ -793,6 +860,25 @@ export class MainMenuScene extends Phaser.Scene {
         color: THEME.text.dim,
       }),
     )
+
+    const leftButton = (y: number, label: string, onClick: () => void): void => {
+      const rect = this.track(
+        this.add
+          .rectangle(16, y, controlsWidth, 36, THEME.color.mapInk, 0.86)
+          .setOrigin(0, 0)
+          .setStrokeStyle(1, THEME.color.mapGlow, 0.62),
+      )
+      rect.setInteractive({ useHandCursor: true }).on('pointerup', onClick)
+      this.track(
+        this.add.text(32, y + 9, label, {
+          fontFamily: THEME.font.family,
+          fontSize: fontPx(THEME.font.body),
+          color: THEME.text.body,
+        }),
+      )
+    }
+    leftButton(270, '排行榜', () => this.openLeaderboard())
+    leftButton(314, 'BUG 反馈', () => this.openFeedback())
 
     const shortcut = narrow ? '方向键选择 · Enter 确认' : '方向键选择  ·  Enter 确认  ·  Esc 返回'
     this.track(
@@ -898,8 +984,7 @@ export class MainMenuScene extends Phaser.Scene {
             this.pickDifficulty(difficulty)
             this.rebuild()
           },
-          () => this.startRun(),
-          () => this.startRun('bossrush'),
+          () => this.openModePick(),
           () => this.run('upgrade'),
           {
             value: this.runSeed,
@@ -907,6 +992,14 @@ export class MainMenuScene extends Phaser.Scene {
             onEdit: () => this.beginSeedEdit(),
             onRandom: () => this.randomizeSeed(),
           },
+        )
+        break
+      case 'mode-pick':
+        buildNotebookModePick(
+          ui,
+          () => this.startRun('campaign'),
+          () => this.startRun('bossrush'),
+          () => this.escape(),
         )
         break
       case 'confirm-quit':

@@ -5,9 +5,10 @@
  * 登录后会自动订阅 store 的 `saved` 事件做异步上传(战斗结算落盘后触发)。
  * 账号名(accountKey)与 token 一起持久化,刷新页面后能自动恢复会话。
  */
+import { getOrCreateAnonId } from '../net/anonId'
 import type { ProfileStore } from '../profile/ProfileStore'
 import { LocalStorageProfileStorage } from '../profile/storage'
-import type { FetchLike } from './api'
+import { apiUrl, HttpError, jsonRequest, type FetchLike } from './api'
 import { AuthSession, type AuthStorage } from './auth'
 import { CloudSyncCoordinator } from './coordinator'
 import { CloudSyncMetaStore } from './metadata'
@@ -34,6 +35,26 @@ export class CloudSyncService {
     this.fetchImpl = fetchImpl
     this.storage = storage ?? new LocalStorageProfileStorage()
     this.auth = new AuthSession(fetchImpl, this.storage)
+    // 管理后台的“退出并返回游戏”会带 `?logout=1`：先清游戏 JWT/账号，
+    // 否则下一次进入游戏又会被管理员自动重定向回后台，永远换不回普通账号。
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('logout') === '1') {
+        this.auth.logout()
+        try {
+          this.storage.remove(ACCOUNT_KEY)
+        } catch {
+          // 存储不可用也不影响本次登出
+        }
+        params.delete('logout')
+        const qs = params.toString()
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`,
+        )
+      }
+    }
     // 刷新后 token 还在 → 恢复账号名并重建协调器。
     const restored = this.readAccount()
     if (this.auth.isLoggedIn && restored) this.attach(restored)
@@ -45,6 +66,11 @@ export class CloudSyncService {
 
   get currentAccountKey(): string | null {
     return this.accountKey
+  }
+
+  /** 反馈等附加请求可复用当前游戏登录的 access token。 */
+  get accessToken(): string | null {
+    return this.auth.accessToken
   }
 
   async register(username: string, password: string): Promise<void> {
@@ -69,14 +95,67 @@ export class CloudSyncService {
     this.detach()
   }
 
+  /** 场景关闭时退订；**不清 token / 账号**，下次进入场景还能恢复登录。 */
+  dispose(): void {
+    this.detach()
+  }
+
   /** 立即同步一次。未登录返回 offline。 */
   async sync(): Promise<CloudSyncRunResult> {
     if (!this.coordinator) return { kind: 'offline', message: '未登录' }
     return this.coordinator.sync()
   }
 
+  /**
+   * staff 账号用游戏 JWT 换一个 Django session，随后浏览器可直接进入完整 `/admin/`。
+   * 非 staff、未登录或网络失败返回 null；普通玩家继续留在游戏里。
+   */
+  async openAdminSession(): Promise<string | null> {
+    if (!this.auth.isLoggedIn) return null
+    const request = (): Promise<{ url?: unknown }> =>
+      jsonRequest<{ url?: unknown }>(this.fetchImpl, apiUrl('auth/admin-session/'), {
+        method: 'POST',
+        token: this.auth.accessToken,
+      })
+    const parse = (data: { url?: unknown }): string | null =>
+      typeof data?.url === 'string' && data.url.startsWith('/') ? data.url : null
+    try {
+      return parse(await request())
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 401) {
+        if (await this.auth.refresh()) {
+          try {
+            return parse(await request())
+          } catch {
+            return null
+          }
+        }
+      }
+      return null
+    }
+  }
+
+  /** 把本设备的匿名 ID 绑到当前账号，让排行榜/反馈显示真实用户名。 */
+  private claimAnonId(): void {
+    if (!this.auth.isLoggedIn) return
+    const anonId = getOrCreateAnonId(this.storage)
+    const request = (): Promise<unknown> =>
+      jsonRequest(this.fetchImpl, apiUrl('auth/claim/'), {
+        method: 'POST',
+        token: this.auth.accessToken,
+        body: { anon_id: anonId },
+      })
+    void request().catch(async (err: unknown) => {
+      if (err instanceof HttpError && err.status === 401 && (await this.auth.refresh())) {
+        await request().catch(() => {})
+      }
+    })
+  }
+
   private attach(username: string): void {
     this.accountKey = username
+    // 登录/恢复会话时把匿名 ID 绑到账号；失败只影响显示名，不影响游戏。
+    this.claimAnonId()
     const metaStore = new CloudSyncMetaStore(this.storage, username)
     const transport = createHttpCloudSyncTransport(this.auth, this.fetchImpl)
     this.coordinator = new CloudSyncCoordinator({

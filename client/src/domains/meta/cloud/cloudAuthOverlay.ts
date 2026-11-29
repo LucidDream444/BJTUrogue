@@ -5,7 +5,10 @@
  */
 import type { CloudSyncService } from './cloudSyncService'
 
-export function mountCloudAuthOverlay(cloud: CloudSyncService): () => void {
+export function mountCloudAuthOverlay(
+  cloud: CloudSyncService,
+  onAuthChange?: () => void,
+): () => void {
   // 全屏门槛
   const gate = document.createElement('div')
   gate.style.cssText =
@@ -61,8 +64,9 @@ export function mountCloudAuthOverlay(cloud: CloudSyncService): () => void {
   // 已登录时的小角标(退出用)
   const badge = document.createElement('div')
   badge.style.cssText =
-    'position:fixed;top:10px;right:10px;z-index:99999;display:none;align-items:center;' +
-    'gap:8px;background:rgba(27,30,48,0.9);color:#e8e8f0;padding:6px 10px;' +
+    'position:fixed;top:120px;left:16px;right:auto;z-index:99999;display:none;align-items:center;' +
+    'justify-content:space-between;gap:8px;width:316px;max-width:calc(100vw - 32px);' +
+    'box-sizing:border-box;background:rgba(27,30,48,0.9);color:#e8e8f0;padding:6px 10px;' +
     'border-radius:6px;font:13px system-ui,sans-serif'
   const badgeName = document.createElement('span')
   badge.appendChild(badgeName)
@@ -81,12 +85,20 @@ export function mountCloudAuthOverlay(cloud: CloudSyncService): () => void {
       badge.style.display = 'none'
       username.focus()
     }
+    onAuthChange?.()
   }
 
   async function run(label: string, fn: () => Promise<void>): Promise<void> {
     status.textContent = `${label}中…`
     try {
       await fn()
+      // 管理员账号：把 JWT 桥接成 Django session，直接进完整管理后台。
+      const adminUrl = await cloud.openAdminSession()
+      if (adminUrl) {
+        status.textContent = '管理员登录成功，正在进入管理后台…'
+        window.location.assign(adminUrl)
+        return
+      }
       status.textContent = `${label}成功,正在同步…`
       const r = await cloud.sync()
       status.textContent = `同步结果:${r.kind}`

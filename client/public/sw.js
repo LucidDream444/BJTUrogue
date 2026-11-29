@@ -1,3 +1,4 @@
+/* global self, caches, fetch, URL */
 /*
  * 游戏静态资源的第二层缓存：HTTP Cache 之外，再用 Cache API 存一份。
  *

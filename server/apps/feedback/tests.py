@@ -1,3 +1,4 @@
+from django.contrib.auth import get_user_model
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -37,6 +38,26 @@ class FeedbackSubmitTest(APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_authenticated_submission_links_user(self):
+        user = get_user_model().objects.create_user(
+            "bugreporter", password="temp123456"
+        )
+        self.client.force_authenticate(user)
+        resp = self.client.post(
+            "/api/feedback/",
+            {
+                "anon_id": ANON,
+                "category": "crash",
+                "title": "登录后的反馈",
+                "description": "d",
+                "client_version": "0.3.1",
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        ticket = FeedbackTicket.objects.get()
+        self.assertEqual(ticket.player.user_id, user.id)
+
 
 class WorkflowTest(APITestCase):
     def setUp(self):
@@ -70,3 +91,42 @@ class WorkflowTest(APITestCase):
     def test_invalid_transition_rejected(self):
         with self.assertRaises(InvalidTransitionError):
             TicketWorkflowService.close(self.ticket)  # submitted 不能直接 close
+
+
+class AdminOverviewTest(APITestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.staff = User.objects.create_user(
+            "403", password="temp123456", is_staff=True
+        )
+        self.normal = User.objects.create_user("normal", password="normal12345")
+        FeedbackService.create_ticket(
+            ANON,
+            category="crash",
+            severity="high",
+            title="管理员能看到我",
+            description="d",
+            client_version="0.3.1",
+        )
+
+    def test_staff_can_read_overview(self):
+        self.client.force_authenticate(self.staff)
+        resp = self.client.get("/api/admin/overview/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["ticket_count"], 1)
+        self.assertGreaterEqual(resp.data["user_count"], 2)
+        crash = next(c for c in resp.data["categories"] if c["value"] == "crash")
+        self.assertEqual(crash["count"], 1)
+        self.assertEqual(resp.data["latest_tickets"][0]["title"], "管理员能看到我")
+        self.assertEqual(resp.data["latest_tickets"][0]["player_name"], "匿名玩家")
+        self.assertNotIn("anon_id", resp.data["latest_tickets"][0])
+
+    def test_non_staff_forbidden(self):
+        self.client.force_authenticate(self.normal)
+        resp = self.client.get("/api/admin/overview/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_anonymous_unauthorized(self):
+        self.client.force_authenticate(None)
+        resp = self.client.get("/api/admin/overview/")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)

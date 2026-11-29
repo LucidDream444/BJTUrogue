@@ -182,7 +182,10 @@ export function buildNotebookSettings(
   const mode = ui.label(816, 613, '', 16, A.muted)
   ui.rule(780, 651, 700)
   ui.button(1110, 685, 660, 46, '按键设置 / 查看操作说明                         ›', () => onKeys?.(), false, !onKeys)
-  ui.button(925, 766, 290, 58, '恢复默认音量', () => { const defaults = createDefaultProfile().settings; store.setSettings({ bgmVolume: defaults.bgmVolume, sfxVolume: defaults.sfxVolume }); refresh() })
+  ui.label(816, 712, 'BOSS 技能音效', 17, A.paper)
+  const sfxOn = ui.button(1200, 722, 140, 28, '开启', () => { store.setSettings({ bossSkillSfx: true }); refresh() })
+  const sfxOff = ui.button(1360, 722, 140, 28, '关闭', () => { store.setSettings({ bossSkillSfx: false }); refresh() })
+  ui.button(925, 766, 290, 58, '恢复默认设置', () => { const defaults = createDefaultProfile().settings; store.setSettings({ bgmVolume: defaults.bgmVolume, sfxVolume: defaults.sfxVolume, bossSkillSfx: defaults.bossSkillSfx }); refresh() })
   ui.button(1270, 766, 340, 58, '保存设置', () => {
     const ok = store.save()
     mode.setText(ok ? '设置已保存' : '保存失败，请重试').setColor(ok ? A.energy : A.warning)
@@ -193,6 +196,9 @@ export function buildNotebookSettings(
     const full = store.profile.settings.displayMode === 'fullscreen'
     windowed.setStrokeStyle(full ? 1 : 2, full ? A.brass : A.cyan)
     fullscreen.setStrokeStyle(full ? 2 : 1, full ? A.cyan : A.brass)
+    const bossSfx = store.profile.settings.bossSkillSfx
+    sfxOn.setStrokeStyle(bossSfx ? 2 : 1, bossSfx ? A.cyan : A.brass)
+    sfxOff.setStrokeStyle(bossSfx ? 1 : 2, bossSfx ? A.brass : A.cyan)
     mode.setText(`当前：${full ? '全屏' : '窗口'}模式  ·  设置自动保存`)
   }
   windowed.on('pointerout', refresh); fullscreen.on('pointerout', refresh)
@@ -272,7 +278,6 @@ export function buildNotebookRunSetup(
   onCharacter: (id: string) => void,
   onDifficulty: (d: Difficulty) => void,
   onStart: () => void,
-  onBossRush: () => void,
   onUpgrade: () => void,
   seed: RunSetupSeedControl,
 ): NotebookRunSetupParts {
@@ -312,7 +317,6 @@ export function buildNotebookRunSetup(
   ui.label(486, 781, `难度 / ${DIFFICULTY_LABELS[profile.selected.difficulty]}     ·     选择会自动保存`, 20, A.muted)
   ui.button(1260, 770, 380, 75, '开始闯关', onStart, true)
   ui.button(865, 738, 240, 48, '查看角色升级', onUpgrade)
-  ui.button(1260, 723, 320, 32, 'BOSSRUSH · 八层连战', onBossRush)
 
   // 本局种子：**开局之前**就能看到、能指定。放在开始按钮左侧那一行空白里，
   // 不跟战斗 HUD 抢地方 —— 玩家在这里确认/修改完再出发。
@@ -332,6 +336,33 @@ export function buildNotebookRunSetup(
   }
   refreshSeed(seed.value, seed.draft)
   return { refreshSeed }
+}
+
+/** 「开始闯关」后的二选一：剧情模式（campaign）或 BOSSRUSH。 */
+export function buildNotebookModePick(
+  ui: ArchiveUI,
+  onCampaign: () => void,
+  onBossRush: () => void,
+  onCancel: () => void,
+): void {
+  ui.label(115, 220, 'CHOOSE YOUR ROUTE', A.size.micro, A.muted)
+  ui.image(ARCHIVE_ART.grimoire, 420, 450, 215, 265)
+  ui.orbit(420, 590, 158)
+  ui.label(420, 662, '两条路，同一座校园。', A.size.heading, A.paper, undefined, true).setOrigin(0.5)
+  ui.panel(760, 247, 690, 474, 0.86)
+  ui.label(814, 298, '选择冒险方式', 38, A.paper, undefined, true)
+  ui.label(
+    814,
+    365,
+    '剧情模式：三层校园闯关，适合熟悉流程。\nBOSSRUSH：八层首领连战，难度集中在首领。\n角色、难度和本局种子与当前选择共用。',
+    A.size.body,
+    A.muted,
+    565,
+  )
+  ui.rule(814, 474, 580)
+  ui.button(957, 648, 280, 68, '剧情模式 · 三层闯关', onCampaign, true)
+  ui.button(1271, 648, 230, 52, 'BOSSRUSH · 八层连战', onBossRush)
+  ui.button(1271, 704, 230, 30, '返回出发准备', onCancel)
 }
 
 export function buildNotebookQuit(

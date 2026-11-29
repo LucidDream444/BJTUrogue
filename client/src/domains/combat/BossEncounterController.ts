@@ -44,6 +44,8 @@ const GUGUGAGA_GLYPH_POINTS: readonly (readonly [number, number])[] = [
 export interface BossEncounterOptions {
   bounds(): { left: number; top: number; right: number; bottom: number }
   sfxVolume(): number
+  /** 是否播放 BOSS 技能专属音效/语音；不传时默认开启（测试与旧调用兼容）。 */
+  bossSkillSfx?: () => boolean
   /**
    * `clear()` 时是否顺带把玩家的首领减速 / 眩晕 / 推拉一起清掉。
    * 默认 `true`（普通闯关只有一位首领）。BOSSRUSH 一层多首领时传 `false`：
@@ -309,8 +311,13 @@ export class BossEncounterController {
     })
   }
 
+  private bossSkillSfxEnabled(): boolean {
+    return this.options.bossSkillSfx?.() ?? true
+  }
+
   private playNailongSkillVoice(): void {
     if (this.disposed || this.scene.sound.locked || this.options.sfxVolume() <= 0) return
+    if (!this.bossSkillSfxEnabled()) return
     if (!this.nailongVoices.length) return
     this.stopNailongVoices()
     const voice =
@@ -324,6 +331,7 @@ export class BossEncounterController {
 
   private playBossSkillAudio(stage: number): void {
     if (this.disposed || this.scene.sound.locked || this.options.sfxVolume() <= 0) return
+    if (!this.bossSkillSfxEnabled()) return
     const art = bossArt(stage)
     if (!art.audio) return
     let sounds = this.bossSkillAudio.get(art.audio)

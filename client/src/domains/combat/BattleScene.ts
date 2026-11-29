@@ -7,7 +7,7 @@ import {
   textureKeyFor,
 } from '@/core/assets'
 import { parseConfigBundle, type ConfigBundle, type Difficulty } from '@/core/config'
-import type { EnemyKind } from '@/core/events'
+import type { EnemyKind, RunResultCommitted } from '@/core/events'
 import { Rng } from '@/core/rng'
 import { hideLoading, setLoadingProgress, showLoading } from '@/core/loadingOverlay'
 import {
@@ -16,6 +16,8 @@ import {
   type CombatConfig,
   type RewardDef,
 } from '@/domains/combat/config'
+import { parseLeaderboardConfig } from '@/domains/meta/leaderboard/leaderboardConfig'
+import { submitRunScore } from '@/domains/meta/leaderboard/leaderboardService'
 import { CombatSession } from '@/domains/combat/CombatSession'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
@@ -212,6 +214,13 @@ export class BattleScene extends Phaser.Scene {
   private skillLabLevel = 1
   private sharedStore: ProfileStore | undefined
   private session!: CombatSession
+  /**
+   * 本局是否已经构造过 `CombatSession`。`applyArena()` 用它区分“新开一局”和
+   * “局内换层”：重开场景时 `session` 字段还指着上一局已销毁的对象，只看
+   * `session !== undefined` 会误判成换层，BOSSRUSH 的 7600×2400 就会被拿来和
+   * 新配置的 1344×832 比较而抛错（第二次进 BOSSRUSH 卡死的第二个原因）。
+   */
+  private sessionStarted = false
   private rewardPanel!: RewardPanel
   private cursor!: GameCursor
   private stageConfig!: StageCollisionConfig
@@ -221,6 +230,8 @@ export class BattleScene extends Phaser.Scene {
   private statusHud!: StatusHud
   private notice!: Phaser.GameObjects.Text
   private deathNotice!: Phaser.GameObjects.Text
+  /** 窗口失焦/切走导致 `hidden` 暂停时的提示；暂停菜单开着时不显示。 */
+  private pauseNotice!: Phaser.GameObjects.Text
   private runCoinHud!: Phaser.GameObjects.Container
   private runCoinText!: Phaser.GameObjects.Text
   private gameWon = false
@@ -539,6 +550,7 @@ export class BattleScene extends Phaser.Scene {
     // 场景实例是复用的，字段必须在这里回到初始值 —— 漏了 `runEnded` 的话，
     // 重开的第二局一上来就"已经结算过"，结算界面再也不会出现。
     this.runEnded = false
+    this.sessionStarted = false
     this.settlementAdapter = null
     this.flow = null
     this.resultPresented = false
@@ -563,6 +575,7 @@ export class BattleScene extends Phaser.Scene {
       'boss-pools.json',
       BOSS_RUSH_CONFIG_NAME,
       'rewards.json',
+      'leaderboard.json',
       // D2 的地牢生成配置：**数值 + 几何 + 楼层表**。
       // **必须走 Phaser 的 loader，不能 fetch** ——
       // 场景生命周期保证 `create()` 一定在所有加载完成之后才跑。
@@ -686,6 +699,7 @@ export class BattleScene extends Phaser.Scene {
         this.difficulty,
         this.stageConfig,
       )
+      this.sessionStarted = true
       // 首局创建不走 `loadFloor()`，必须在这里先设定一次；否则第零层要等
       // 玩家第一次走进房间（`enterRoom`）才全亮，刚进游戏仍是黑的。
       this.applyLightingMode()
@@ -880,6 +894,8 @@ export class BattleScene extends Phaser.Scene {
         else this.backToMenu()
       })
       this.session.bus.on('run_result_committed', (event) => {
+        // 排行榜是附加功能：fire-and-forget，不挡结算、不 await。
+        this.submitRunToLeaderboard(event)
         if (event.runId !== this.session.runId || this.resultPresented || !this.flow?.result) return
         this.resultPresented = true
         this.session.bus.emit('settlement_requested', { runId: this.session.runId })
@@ -1170,6 +1186,7 @@ export class BattleScene extends Phaser.Scene {
     return new BossEncounterController(this, this.session, this.bossSkillsTable, {
       bounds: () => this.bossEncounterBounds(),
       sfxVolume: () => this.store?.profile.settings.sfxVolume ?? this.cfg.audio.shotVolume,
+      bossSkillSfx: () => this.store?.profile.settings.bossSkillSfx ?? true,
       // BOSSRUSH 一层多首领：一只倒下时不要顺手清掉另一只给玩家的控制效果。
       resetPlayerControlOnClear: this.mode === 'campaign',
     })
@@ -2013,7 +2030,7 @@ export class BattleScene extends Phaser.Scene {
   private applyArena(): void {
     const arena = arenaOf(this.dungeon.map)
     if (
-      this.session !== undefined &&
+      this.sessionStarted &&
       (arena.width !== this.cfg.arena.width || arena.height !== this.cfg.arena.height)
     )
       throw new Error(
@@ -2822,6 +2839,17 @@ export class BattleScene extends Phaser.Scene {
         camera.height * camera.originY * (1 - 1 / camera.zoom) + (16 + 132 * uiScale) / camera.zoom,
       )
     this.deathNotice.setScale(Math.min(1, (camera.width - 32) / 320) / camera.zoom)
+    // 只有「切走窗口/点击页面外」这一种暂停才提示；暂停菜单/奖励/结算自己已有 UI。
+    const hiddenPaused =
+      this.session.reasons.has('hidden') &&
+      this.session.reasons.size === 1 &&
+      !this.pauseMenu?.isOpen &&
+      !this.runEnded &&
+      this.flow?.phase === 'playing'
+    this.pauseNotice
+      .setPosition(camera.width / 2, camera.height / 2)
+      .setScale(Math.min(1, (camera.width - 32) / 360) / camera.zoom)
+      .setVisible(hiddenPaused)
   }
 
   /* ------------------------------------------------------------ 杂项 */
@@ -2922,6 +2950,20 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(10000)
+      .setVisible(false)
+    this.pauseNotice = this.add
+      .text(0, 0, '游戏已暂停\n按 ESC 恢复游戏', {
+        fontFamily: 'Microsoft YaHei, sans-serif',
+        fontSize: '24px',
+        color: '#e8f4ff',
+        backgroundColor: '#091522e6',
+        padding: { x: 26, y: 18 },
+        align: 'center',
+        lineSpacing: 10,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(9999)
       .setVisible(false)
     this.notice = this.add
       .text(28, 145, '', {
@@ -3088,6 +3130,29 @@ export class BattleScene extends Phaser.Scene {
    *
    * ⚠️ **幂等**，见 `runEnded` 那段注释。
    */
+  /** 结算提交后异步上报排行榜；失败只记日志，不影响结算或游戏循环。 */
+  private submitRunToLeaderboard(event: RunResultCommitted): void {
+    const config = parseLeaderboardConfig(this.cache.json.get('leaderboard.json'))
+    if (!config) return
+    const snapshot = event.snapshot
+    void submitRunScore({
+      snapshot: {
+        runId: snapshot.runId,
+        outcome: snapshot.outcome,
+        depth: snapshot.depth,
+        kills: snapshot.kills,
+        clearedRooms: snapshot.clearedRooms,
+        elapsedMs: snapshot.elapsedMs,
+        runCoinsSpent: snapshot.runCoinsSpent,
+      },
+      mode: this.mode,
+      difficulty: snapshot.difficulty,
+      characterId: snapshot.characterId,
+      runCoinsEarned: event.runCoinsEarned,
+      config,
+    }).catch((err: unknown) => console.warn('[leaderboard] 提交失败', err))
+  }
+
   private endRun(outcome: RunInput['outcome']): void {
     if (this.runEnded) return
     this.runEnded = true
