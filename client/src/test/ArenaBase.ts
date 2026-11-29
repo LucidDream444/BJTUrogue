@@ -326,7 +326,7 @@ export abstract class ArenaBase extends Phaser.Scene {
   preload(): void {
     // 占位期：清单里全是 placeholder，所以这里不下载任何文件，
     // 但真美术到位后这一句就会自动开始加载 —— 测试场不用改。
-    preloadAssets(this)
+    preloadAssets(this, { includeDeferred: true })
 
     // 配置表走 **Phaser 的 loader**，在 `preload` 里异步取。
     // 场景生命周期保证了 `create()` 一定在所有加载完成之后才跑，

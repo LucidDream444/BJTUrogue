@@ -31,9 +31,13 @@ const MISSING_SIZE = 16
 /**
  * 在 `preload()` 里调用。只加载**真资源已到位**（`placeholder: false`）的条目。
  */
-export function preloadAssets(scene: Phaser.Scene): void {
+export function preloadAssets(
+  scene: Phaser.Scene,
+  options: { includeDeferred?: boolean } = {},
+): void {
   for (const entry of ASSETS) {
     if (entry.placeholder) continue
+    if (entry.defer && options.includeDeferred !== true) continue
     // 纹理与音频缓存跨场景存活；标题页/角色页已加载的资源不再重复注册。
     if (entry.kind === 'audio' ? scene.cache.audio.exists(entry.key) : scene.textures.exists(entry.key))
       continue
