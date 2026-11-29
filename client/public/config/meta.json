@@ -236,14 +236,14 @@
             "beatHitWindowMs": 200,
             "songCooldownMs": 200,
             "maxStacks": 5,
-            "stackDurationMs": 3000,
-            "redDamage": 8,
-            "redDamagePerStackPct": 20,
-            "redRadius": 180,
+            "stackDurationMs": 3200,
+            "redDamage": 14,
+            "redDamagePerStackPct": 22,
+            "redRadius": 190,
             "damageBonusPctPerStack": 5,
             "moveSpeedPctPerStack": 4,
-            "shieldPerStack": 4,
-            "blueShieldRestore": 2,
+            "shieldPerStack": 5,
+            "blueShieldRestore": 4,
             "manaCost": 20
           },
           {
@@ -255,14 +255,14 @@
             "beatHitWindowMs": 200,
             "songCooldownMs": 200,
             "maxStacks": 5,
-            "stackDurationMs": 3500,
-            "redDamage": 10,
-            "redDamagePerStackPct": 25,
-            "redRadius": 190,
+            "stackDurationMs": 3600,
+            "redDamage": 20,
+            "redDamagePerStackPct": 27,
+            "redRadius": 215,
             "damageBonusPctPerStack": 6,
-            "moveSpeedPctPerStack": 4,
-            "shieldPerStack": 5,
-            "blueShieldRestore": 2,
+            "moveSpeedPctPerStack": 5,
+            "shieldPerStack": 8,
+            "blueShieldRestore": 6,
             "manaCost": 18
           },
           {
@@ -274,14 +274,14 @@
             "beatHitWindowMs": 200,
             "songCooldownMs": 200,
             "maxStacks": 5,
-            "stackDurationMs": 4000,
-            "redDamage": 12,
-            "redDamagePerStackPct": 28,
-            "redRadius": 200,
+            "stackDurationMs": 4200,
+            "redDamage": 28,
+            "redDamagePerStackPct": 32,
+            "redRadius": 245,
             "damageBonusPctPerStack": 7,
-            "moveSpeedPctPerStack": 4,
-            "shieldPerStack": 6,
-            "blueShieldRestore": 3,
+            "moveSpeedPctPerStack": 6,
+            "shieldPerStack": 12,
+            "blueShieldRestore": 9,
             "manaCost": 16
           },
           {
@@ -293,14 +293,14 @@
             "beatHitWindowMs": 200,
             "songCooldownMs": 200,
             "maxStacks": 5,
-            "stackDurationMs": 4500,
-            "redDamage": 15,
-            "redDamagePerStackPct": 30,
-            "redRadius": 220,
-            "damageBonusPctPerStack": 8,
-            "moveSpeedPctPerStack": 5,
-            "shieldPerStack": 7,
-            "blueShieldRestore": 3,
+            "stackDurationMs": 5000,
+            "redDamage": 38,
+            "redDamagePerStackPct": 40,
+            "redRadius": 280,
+            "damageBonusPctPerStack": 10,
+            "moveSpeedPctPerStack": 8,
+            "shieldPerStack": 16,
+            "blueShieldRestore": 13,
             "manaCost": 14
           }
         ]
@@ -321,7 +321,7 @@
         "id": "go_board",
         "kind": "chess",
         "name": "天下劫",
-        "description": "空格进入布棋，左键放置最多4颗棋子；1.5秒后产生大范围十字爆炸，每颗造成1000点伤害，30秒补满。",
+        "description": "空格进入布棋，左键放置最多4颗棋子；1.5秒后产生大范围十字爆炸，每颗造成110点伤害，30秒补满。",
         "upgradeCosts": [
           80,
           180,
@@ -330,27 +330,27 @@
         "levels": [
           {
             "name": "铸子",
-            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "description": "四颗延迟爆破棋子 · 每颗110伤害 · 每30秒补满",
             "cooldownMs": 30000,
-            "pageDamage": 12
+            "pageDamage": 110
           },
           {
             "name": "料敌机先",
-            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "description": "四颗延迟爆破棋子 · 每颗145伤害 · 每30秒补满",
             "cooldownMs": 30000,
-            "pageDamage": 15
+            "pageDamage": 145
           },
           {
             "name": "天下劫",
-            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "description": "四颗延迟爆破棋子 · 每颗180伤害 · 每30秒补满",
             "cooldownMs": 30000,
-            "pageDamage": 18
+            "pageDamage": 180
           },
           {
             "name": "天下劫·劫争",
-            "description": "四颗延迟爆破棋子 · 每颗1000伤害 · 每30秒补满",
+            "description": "四颗延迟爆破棋子 · 每颗220伤害 · 每30秒补满",
             "cooldownMs": 30000,
-            "pageDamage": 22
+            "pageDamage": 220
           }
         ]
       }

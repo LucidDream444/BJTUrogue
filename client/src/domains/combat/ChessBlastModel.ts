@@ -1,6 +1,13 @@
 export interface Point { x: number; y: number }
 export interface BlastRules { charges:number; refreshMs:number; delayMs:number; extent:number; halfWidth:number; damage:number; effectMs:number }
 export interface Stone extends Point { plantedAt:number; explodesAt:number }
+
+/** 技能等级只覆盖伤害；数量、范围、延迟与补满周期仍来自 yichuan.json。 */
+export function blastRulesForDamage(rules:BlastRules,damage:number):BlastRules {
+  if(!Number.isFinite(damage)||damage<=0)return rules
+  return {...rules,damage}
+}
+
 export function crossContains(p:Point,t:Point & {radius:number},r:BlastRules):boolean {
   const x=Math.abs(t.x-p.x),y=Math.abs(t.y-p.y)
   const rect=(w:number,h:number)=>Math.hypot(Math.max(0,x-w),Math.max(0,y-h))<=t.radius

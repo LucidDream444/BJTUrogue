@@ -443,6 +443,7 @@ export function buildNotebookPause(
         '能量',
         snapshot.magic === undefined ? '—' : snapshot.magic + ' / ' + (snapshot.maxMagic ?? '—'),
       ],
+      ['难度', snapshot.difficulty ?? '—'],
       ['武器', snapshot.weaponName ?? '—'],
       ['技能', snapshot.skillName ?? '—'],
       ['永久升级', totalLevelsFor(profile, snapshot.characterId) + ' 次'],
