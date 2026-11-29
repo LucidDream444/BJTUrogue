@@ -223,6 +223,8 @@ export class BattleScene extends Phaser.Scene {
   private statusHud!: StatusHud
   private notice!: Phaser.GameObjects.Text
   private deathNotice!: Phaser.GameObjects.Text
+  /** 窗口失焦/切走导致 `hidden` 暂停时的提示；暂停菜单开着时不显示。 */
+  private pauseNotice!: Phaser.GameObjects.Text
   private runCoinHud!: Phaser.GameObjects.Container
   private runCoinText!: Phaser.GameObjects.Text
   private gameWon = false
@@ -2828,6 +2830,17 @@ export class BattleScene extends Phaser.Scene {
         camera.height * camera.originY * (1 - 1 / camera.zoom) + (16 + 132 * uiScale) / camera.zoom,
       )
     this.deathNotice.setScale(Math.min(1, (camera.width - 32) / 320) / camera.zoom)
+    // 只有「切走窗口/点击页面外」这一种暂停才提示；暂停菜单/奖励/结算自己已有 UI。
+    const hiddenPaused =
+      this.session.reasons.has('hidden') &&
+      this.session.reasons.size === 1 &&
+      !this.pauseMenu?.isOpen &&
+      !this.runEnded &&
+      this.flow?.phase === 'playing'
+    this.pauseNotice
+      .setPosition(camera.width / 2, camera.height / 2)
+      .setScale(Math.min(1, (camera.width - 32) / 360) / camera.zoom)
+      .setVisible(hiddenPaused)
   }
 
   /* ------------------------------------------------------------ 杂项 */
@@ -2928,6 +2941,20 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setScrollFactor(0)
       .setDepth(10000)
+      .setVisible(false)
+    this.pauseNotice = this.add
+      .text(0, 0, '游戏已暂停\n按 ESC 恢复游戏', {
+        fontFamily: 'Microsoft YaHei, sans-serif',
+        fontSize: '24px',
+        color: '#e8f4ff',
+        backgroundColor: '#091522e6',
+        padding: { x: 26, y: 18 },
+        align: 'center',
+        lineSpacing: 10,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(9999)
       .setVisible(false)
     this.notice = this.add
       .text(28, 145, '', {
