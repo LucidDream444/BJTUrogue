@@ -22,6 +22,7 @@ import { CombatSession } from '@/domains/combat/CombatSession'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
 import { StatusHud } from '@/domains/combat/StatusHud'
+import { combatUiScale } from '@/domains/combat/bottomHudLayout'
 import { GameCursor } from '@/domains/combat/GameCursor'
 import { campusKey } from '@/domains/combat/uiSkin'
 import { StageBackground } from './StageBackground'
@@ -1001,7 +1002,6 @@ export class BattleScene extends Phaser.Scene {
         // 不走闯关模式的出发准备三选一，所以这里不调 `offerOpeningTalent()`。
         this.startBossRushFloor()
       } else {
-        this.notice.setText(this.floorBrief())
         this.time.delayedCall(0,()=>this.session.offerOpeningTalent())
       }
     } catch (e) {
@@ -1032,6 +1032,7 @@ export class BattleScene extends Phaser.Scene {
     this.session.configureCharacterSkill({
       id: characterSkill.id,
       name: characterSkill.name,
+      description: [characterSkill.description, rank.description].filter(Boolean).join('\n'),
       kind: characterSkill.kind,
       level: skillLevel,
       cooldownMs: rank.cooldownMs,
@@ -1080,6 +1081,12 @@ export class BattleScene extends Phaser.Scene {
       difficultyLabel: this.label(),
       lines: this.skillLabLines(character.skill.kind, rank),
     }
+  }
+
+  /** 测试场 F2：重新显示“发现新怪物”提示，不修改玩家的永久已读记录。 */
+  showLabEncounterPrompt(): boolean {
+    if (!this.skillLab || !this.encounterCodex) return false
+    return this.encounterCodex.preview({ kind: 'splitter', entryId: 'splitter-0' })
   }
 
   /** 测试场专用角色切换。 */
@@ -2137,7 +2144,7 @@ export class BattleScene extends Phaser.Scene {
     this.refreshStairPads()
     this.syncElevatorPanel(null)
     this.refreshFinalGate()
-    this.notice.setText(this.floorBrief())
+    this.notice.setText('')
   }
 
   /* ------------------------------------------------------------ BOSSRUSH */
@@ -2388,16 +2395,6 @@ export class BattleScene extends Phaser.Scene {
     return group.length ? group.map((boss) => boss.name).join(' + ') : '首领'
   }
 
-  private bossRushBrief(): string {
-    const run = this.bossRush
-    if (!run) return ''
-    return (
-      `BOSSRUSH 第 ${this.bossRushFloor} / ${run.totalFloors} 层 · ` +
-      `首领：${this.bossRushName(this.bossRushFloor)} · ` +
-      `击败后 ${this.bossRushConfig?.chestCount ?? 3} 个宝箱 · 门口传送阵按 F 进商店`
-    )
-  }
-
   /** BOSSRUSH 专用读数：层数、首领、等级/经验、当前阶段。 */
   private refreshBossRushHud(): void {
     const run = this.bossRush
@@ -2422,26 +2419,6 @@ export class BattleScene extends Phaser.Scene {
     this.bossRushHud.setVisible(true)
   }
 
-  /**
-   * 刚换上一层时通知栏那行字。**`create()` 与 `loadFloor()` 共用一份** ——
-   * 两处各写一遍的话，改了其中一处就会出现「开局那次和下楼那次说法不一致」。
-   *
-   * ★ 改了（2026-10-21）：原来说的是「出生在楼梯间外的走廊上」。
-   * 上/下楼都能走之后，同一句话要同时说清**两次**落地：
-   * 出生、以及从楼上/楼下回来（`enterStage()` 每次都把人放回走廊上那个点）。
-   * 「出生」只对第一次成立，于是换成「站在」。尾上那一截说的是楼梯间里有什么。
-   */
-  private floorBrief(): string {
-    if (this.mode === 'bossrush') return this.bossRushBrief()
-    if (this.zone === 'finale') return '最终战 · 奶龙 · 对面的门里是奶龙'
-    if (this.layer === 0) return '第 0 层 · 出发层 · 楼梯间里有上第 1 层的入口'
-    const stairs = this.stairHint()
-    return (
-      `第 ${this.layer} / ${this.floors} 层 · 站在楼梯间外的走廊上 · ` +
-      `走廊里随便走，推开哪扇门就打哪一间（${this.dungeon.rooms.length} 间）` +
-      (stairs === '' ? '' : ` · ${stairs}`)
-    )
-  }
   /**
    * 走进**电梯间**时通知栏那一行（★ 2026-10-22 晚·七）。
    *
@@ -2862,12 +2839,14 @@ export class BattleScene extends Phaser.Scene {
       this.session.player.y,
       this.session.player.angle,
     )
-    const uiScale = Math.min(1, Math.max(0.3, (camera.width - 36) / 450))
+    const uiScale = combatUiScale(camera.width, camera.height)
     this.notice
       .setScale(uiScale / camera.zoom)
       .setPosition(
-        camera.width * camera.originX * (1 - 1 / camera.zoom) + 18 / camera.zoom,
-        camera.height * camera.originY * (1 - 1 / camera.zoom) + (16 + 132 * uiScale) / camera.zoom,
+        camera.width * camera.originX * (1 - 1 / camera.zoom) +
+          (18 * uiScale) / camera.zoom,
+        camera.height * camera.originY * (1 - 1 / camera.zoom) +
+          (148 * uiScale) / camera.zoom,
       )
     this.deathNotice.setScale(Math.min(1, (camera.width - 32) / 320) / camera.zoom)
   }

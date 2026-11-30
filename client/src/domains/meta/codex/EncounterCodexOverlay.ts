@@ -13,7 +13,7 @@ import { THEME, fontPx } from '../ui/theme'
 import { CodexPanel } from './CodexPanel'
 import { codexBossSkillConfig } from './bossCodexNotes'
 import { buildCodexEntries, codexEncounterConfig, type CodexEntry } from './codexCatalog'
-import { EnemyEncounterQueue } from './enemyEncounterQueue'
+import { EnemyEncounterQueue, type EnemyEncounter } from './enemyEncounterQueue'
 
 export interface EncounterCodexHost {
   /** 同时暂停游戏逻辑、物理和战斗输入。 */
@@ -47,9 +47,7 @@ export class EncounterCodexOverlay {
   private readonly promptLayer: OverlayLayer
   private readonly prompt: Phaser.GameObjects.Container
   private readonly promptPanel: Phaser.GameObjects.Rectangle
-  private readonly promptName: Phaser.GameObjects.Text
-  private readonly promptCount: Phaser.GameObjects.Text
-  private readonly promptTitle: Phaser.GameObjects.Text
+  private readonly promptMessage: Phaser.GameObjects.Text
   private readonly promptHint: Phaser.GameObjects.Text
   private readonly onPreUpdate: () => void
   private readonly onResize: () => void
@@ -64,6 +62,10 @@ export class EncounterCodexOverlay {
   private buttons: Button[] = []
   private parts: Phaser.GameObjects.GameObject[] = []
   private saveBanner: SaveStatusBanner | null = null
+  private promptSignature = ''
+  private dismissedPrompt: string | null = null
+  private promptDismissTimer: Phaser.Time.TimerEvent | null = null
+  private promptFade: Phaser.Tweens.Tween | null = null
 
   constructor(options: EncounterCodexOverlayOptions) {
     this.scene = options.scene
@@ -79,17 +81,12 @@ export class EncounterCodexOverlay {
     this.promptLayer = new OverlayLayer(this.scene)
     this.prompt = this.scene.add.container(0, 0).setVisible(false)
     this.promptPanel = this.scene.add
-      .rectangle(0, 0, 392, 156, THEME.color.panel, 0.98)
+      .rectangle(0, 0, 220, 86, THEME.color.panel, 0.98)
       .setOrigin(0)
-      .setStrokeStyle(3, THEME.color.accent)
-    this.promptTitle = this.promptText(20, 18, '发现新怪物', THEME.font.heading, THEME.text.accent)
-    this.promptCount = this.promptText(372, 22, '', THEME.font.body, THEME.text.dim)
-      .setOrigin(1, 0)
-    this.promptName = this.promptText(20, 58, '', THEME.font.title, THEME.text.body)
-    this.promptHint = this.promptText(20, 112, '按 Tab 查看机制与战斗笔记', THEME.font.heading, THEME.text.accent)
-    this.prompt.add([
-      this.promptPanel, this.promptTitle, this.promptCount, this.promptName, this.promptHint,
-    ])
+      .setStrokeStyle(2, THEME.color.accent)
+    this.promptMessage = this.promptText(14, 12, '', 15, THEME.text.body)
+    this.promptHint = this.promptText(14, 52, '按 tab 查看', 13, THEME.text.accent)
+    this.prompt.add([this.promptPanel, this.promptMessage, this.promptHint])
     this.promptLayer.attach([this.prompt])
 
     this.unsubscribeEncounter = options.bus.on('entity_encountered', (event) => {
@@ -117,6 +114,16 @@ export class EncounterCodexOverlay {
     return this.queue.next !== null
   }
 
+  /** 测试场专用入口：不推进永久已读记录，只把真实提示重新放回队列。 */
+  preview(encounter: EnemyEncounter): boolean {
+    if (this.opened) this.handleEscape()
+    this.dismissedPrompt = null
+    this.promptSignature = ''
+    this.queue.preview(encounter)
+    this.refreshPrompt()
+    return this.queue.next?.entryId === encounter.entryId
+  }
+
   /** 宿主只在唯一的 Tab 入口调用，并过滤 KeyboardEvent.repeat。 */
   handleTab(): boolean {
     if (this.opened) return this.handleEscape()
@@ -125,7 +132,7 @@ export class EncounterCodexOverlay {
     if (!encounter) return false
     this.selectedId = encounter.entryId
     this.opened = true
-    this.prompt.setVisible(false)
+    this.hidePrompt()
     this.host.pause()
     this.modalLayer ??= new OverlayLayer(this.scene)
     this.rebuildModal()
@@ -153,6 +160,7 @@ export class EncounterCodexOverlay {
     this.scene.events.off(Phaser.Scenes.Events.PRE_UPDATE, this.onPreUpdate)
     this.scene.scale.off(Phaser.Scale.Events.RESIZE, this.onResize)
     this.clearModal()
+    this.cancelPromptMotion()
     this.modalLayer?.destroy()
     this.modalLayer = null
     this.promptLayer.destroy()
@@ -168,23 +176,72 @@ export class EncounterCodexOverlay {
   }
 
   private layoutPrompt(): void {
-    const width = Math.min(392, this.scene.scale.width - THEME.space.lg * 2)
-    this.promptPanel.setSize(width, 156)
-    this.promptCount.setX(width - 20)
-    this.promptName.setWordWrapWidth(width - 40)
+    const width = Math.min(220, this.scene.scale.width - THEME.space.lg * 2)
+    this.promptPanel.setSize(width, 86)
+    this.promptMessage.setWordWrapWidth(width - 28)
     this.prompt.setPosition(
       this.scene.scale.width - width - THEME.space.lg,
-      Math.max(THEME.space.md, (this.scene.scale.height - 156) / 2),
+      Math.max(THEME.space.md, (this.scene.scale.height - 86) / 2),
     )
   }
 
   private refreshPrompt(): void {
     const next = this.queue.next
-    this.prompt.setVisible(!this.opened && next !== null && this.host.canOpen())
-    if (!next) return
+    const key = next ? `${next.kind}:${next.entryId}` : null
+    if (
+      !next ||
+      !key ||
+      this.opened ||
+      !this.host.canOpen() ||
+      this.dismissedPrompt === key
+    ) {
+      this.hidePrompt(false)
+      return
+    }
     const entry = this.entries.find((candidate) => candidate.id === next.entryId)
-    this.promptName.setText(entry?.name ?? next.entryId)
-    this.promptCount.setText(this.queue.pendingCount > 1 ? `待阅 ${this.queue.pendingCount} 种` : '')
+    if (this.promptSignature !== key) {
+      this.promptSignature = key
+      this.promptMessage.setText(`遇见新怪物：${entry?.name ?? next.entryId}`)
+    }
+    if (!this.prompt.visible) {
+      this.prompt.setAlpha(1).setVisible(true)
+      this.armPromptDismiss(key)
+    }
+  }
+
+  private armPromptDismiss(key: string): void {
+    this.cancelPromptMotion()
+    this.promptDismissTimer = this.scene.time.delayedCall(2_000, () => {
+      this.promptDismissTimer = null
+      this.promptFade = this.scene.tweens.add({
+        targets: this.prompt,
+        alpha: 0,
+        duration: 300,
+        ease: 'Quad.easeOut',
+        onComplete: () => {
+          this.promptFade = null
+          this.dismissedPrompt = key
+          this.prompt.setVisible(false).setAlpha(1)
+          this.queue.dismissNext()
+          this.promptSignature = ''
+          this.refreshPrompt()
+        },
+      })
+    })
+  }
+
+  private hidePrompt(dismiss = false): void {
+    this.cancelPromptMotion()
+    if (dismiss && this.promptSignature) this.dismissedPrompt = this.promptSignature
+    this.prompt.setVisible(false).setAlpha(1)
+  }
+
+  private cancelPromptMotion(): void {
+    this.promptDismissTimer?.remove(false)
+    this.promptDismissTimer = null
+    this.promptFade?.stop()
+    this.promptFade = null
+    this.prompt.setAlpha(1)
   }
 
   private rebuildModal(): void {

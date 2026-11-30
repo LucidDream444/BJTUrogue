@@ -553,6 +553,7 @@ export type CharacterSkillKind = 'haste' | 'dash' | 'summon' | 'performance' | '
 export interface CharacterSkillConfig {
   id: string
   name: string
+  description: string
   kind: CharacterSkillKind
   level: number
   cooldownMs: number

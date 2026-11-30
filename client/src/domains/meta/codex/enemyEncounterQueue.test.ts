@@ -84,6 +84,16 @@ describe('首次遭遇识别与排队', () => {
     expect(queue.discover(spawn('tank', { bossId: 'coursework' }))).toBeNull()
     expect(queue.discover(spawn('tank'))?.entryId).toBe('tank')
   })
+
+  it('测试预览可绕过已读标记，并避免连续按 F2 堆出重复提示', () => {
+    const queue = new EnemyEncounterQueue(['splitter'])
+    queue.preview({ kind: 'splitter', entryId: 'splitter-0' })
+    queue.preview({ kind: 'splitter', entryId: 'splitter-0' })
+    expect(queue.next).toEqual({ kind: 'splitter', entryId: 'splitter-0' })
+    expect(queue.pendingCount).toBe(1)
+    expect(queue.dismissNext()).toEqual({ kind: 'splitter', entryId: 'splitter-0' })
+    expect(queue.next).toBeNull()
+  })
 })
 
 describe('首次遭遇存档兼容', () => {
