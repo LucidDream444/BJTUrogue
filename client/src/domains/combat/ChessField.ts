@@ -98,8 +98,9 @@ export class ChessField {
     }
   }
   status(now:number){
-    const seconds=Math.ceil(Math.max(0,(this.model.refillAt??now)-now)/1000)
+    const remainingMs=Math.max(0,(this.model.refillAt??now)-now),seconds=Math.ceil(remainingMs/1000)
     return {name:'天下劫',level:this.rank.level,ready:this.model.stock>0,
+      cooldownRemainingMs:remainingMs,
       state:`棋子 ${this.model.stock}/${this.rules.charges} · 每颗${this.rules.damage}伤害 · ${seconds ? `${seconds}秒后补满` : '已就绪'}`,
       detail:this.ultimate ? '左键落子 · 1.5秒后十字爆炸 · 空格退出' : '空格布棋 · 每30秒补满4颗'}
   }

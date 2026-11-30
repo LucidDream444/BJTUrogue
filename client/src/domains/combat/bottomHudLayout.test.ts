@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { combatHudLayout } from './bottomHudLayout'
+import { combatHudLayout, combatUiScale } from './bottomHudLayout'
 
-describe('combat HUD top-left placement', () => {
+describe('responsive combat HUD placement', () => {
   it.each([
     [320, 568],
     [390, 844],
@@ -10,7 +10,8 @@ describe('combat HUD top-left placement', () => {
     [1280, 720],
     [1920, 1080],
     [2560, 1080],
-  ])('keeps both HUDs on screen and disjoint at %dx%d', (width, height) => {
+    [3840, 2160],
+  ])('keeps the weapon and skill controls on screen at %dx%d', (width, height) => {
     const { loadout, skill } = combatHudLayout(width, height)
     for (const box of [loadout, skill]) {
       expect(box.x).toBeGreaterThanOrEqual(0)
@@ -19,16 +20,16 @@ describe('combat HUD top-left placement', () => {
       expect(box.y + box.height).toBeLessThanOrEqual(height)
       expect(box.scale).toBeGreaterThan(0)
     }
-    const intersectWidth =
-      Math.min(loadout.x + loadout.width, skill.x + skill.width) - Math.max(loadout.x, skill.x)
-    const intersectHeight =
-      Math.min(loadout.y + loadout.height, skill.y + skill.height) - Math.max(loadout.y, skill.y)
-    expect(intersectWidth <= 0 || intersectHeight <= 0).toBe(true)
+    expect(loadout.width).toBeLessThanOrEqual(width * 0.4)
+    expect(loadout.y + loadout.height).toBeLessThan(skill.y)
   })
-  it('从左上往下：武器在上、技能在下', () => {
-    const layout = combatHudLayout(640, 600)
-    expect(layout.stacked).toBe(true)
-    expect(layout.skill.scale).toBe(1)
-    expect(layout.loadout.y + layout.loadout.height).toBeLessThan(layout.skill.y)
+
+  it('scales proportionally above 1080p and compacts on smaller screens', () => {
+    expect(combatUiScale(1920, 1080)).toBe(1)
+    expect(combatUiScale(1280, 720)).toBeCloseTo(2 / 3)
+    expect(combatUiScale(3840, 2160)).toBe(1.5)
+    expect(combatHudLayout(1280, 720).loadout.width).toBeLessThan(
+      combatHudLayout(1920, 1080).loadout.width,
+    )
   })
 })

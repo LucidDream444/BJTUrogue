@@ -4,6 +4,7 @@ import { ROOM_KIND_LABELS } from '@/domains/procgen/model/types'
 import type { DungeonMap, Point, Room } from '@/domains/procgen/model/types'
 import type { RoomsConfig } from '@/domains/procgen/config'
 import { bottom, left, right, top } from '@/domains/procgen/model/rect'
+import { ARCHIVE_THEME as A } from '../meta/ui/theme'
 
 /**
  * 一层楼的缩略图，钉在屏幕右上角。
@@ -259,8 +260,9 @@ export class Minimap {
     this.title = scene.add.text(0, 0, '', {
       fontFamily: 'Microsoft YaHei, sans-serif',
       fontSize: '12px',
-      // 暖羊皮纸色，配手绘地图（D1/D2 在 `5cf9e28` 里改的，原来是小地图的冷蓝 `#dcecff`）
-      color: '#e8d6ae',
+      color: A.pageBlue,
+      stroke: A.white,
+      strokeThickness: 3,
     })
     // 标题钉在**面板左下**：地图区留到 `PANEL.height - TITLE_H`，下面这一条正好是标题。
     // ⚠️ 位置只在构造里设一次 —— 它是容器子对象，`layout()` 只搬容器，标题跟着走。
@@ -318,7 +320,7 @@ export class Minimap {
         .text(0, 0, '', {
           fontFamily: 'Microsoft YaHei, sans-serif',
           fontSize: `${LABEL_FONT}px`,
-          color: '#c8d4e0',
+          color: A.pageMuted,
           align: 'center',
         })
         .setOrigin(0.5)
@@ -380,8 +382,9 @@ export class Minimap {
   private redraw(): void {
     const g = this.gfx
     g.clear()
-    g.fillStyle(0x15231b, 0.94).fillRect(0, 0, PANEL.width, PANEL.height)
-    g.lineStyle(1, 0x9c8459, 1).strokeRect(0, 0, PANEL.width, PANEL.height)
+    // 蓝色文字需要浅底承托；底部标题条不填色，让游戏画面透出来。
+    g.fillStyle(A.ink, 0.62).fillRect(0, 0, PANEL.width, PANEL.height - TITLE_H)
+    g.lineStyle(1.5, A.cobalt, 0.82).strokeRect(0, 0, PANEL.width, PANEL.height)
 
     const inner = {
       x: PANEL.padding,
@@ -594,10 +597,10 @@ export class Minimap {
       t.setText(text)
       t.setColor(
         room.id === this.currentId
-          ? '#ffe08a'
+          ? A.pageBlue
           : this.visited.has(room.id)
-            ? '#9ff0bd'
-            : '#c8d4e0',
+            ? '#6576ba'
+            : A.pageMuted,
       )
       // 摆在格子正中：**面板内坐标**（标号是容器的子对象，容器自己负责搬到屏幕上）
       const c = at(room.rect.x, room.rect.y)

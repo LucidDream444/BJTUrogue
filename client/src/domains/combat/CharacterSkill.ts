@@ -23,6 +23,10 @@ export interface SkillStatus {
   state: string
   detail: string
   ready: boolean
+  /** 角色技能总说明 + 当前阶位说明；供 HUD 悬浮提示使用。 */
+  description?: string
+  /** 实际剩余冷却；无冷却技能为 0。 */
+  cooldownRemainingMs?: number
   performance?: PerformanceSnapshot
   performanceMana?: {
     current: number
@@ -188,7 +192,9 @@ export class CharacterSkill {
 
   status(): SkillStatus {
     const now = this.deps.clock.nowMs
-    if (this.chess) return this.chess.status(now)
+    if (this.chess) {
+      return { ...this.chess.status(now), description: this.cfg.description }
+    }
     if (this.cfg.kind === 'performance' && this.performance) {
       const performance = this.performance.snapshot(now)
       const active = performance.active
@@ -205,6 +211,8 @@ export class CharacterSkill {
           ? `红 ${performance.redStacks}/${this.cfg.maxStacks} · 蓝 ${performance.blueStacks}/${this.cfg.maxStacks} · ${this.cfg.beatHitWindowMs}ms 节拍窗`
           : '',
         ready: active || this.deps.player.stamina > 0,
+        description: this.cfg.description,
+        cooldownRemainingMs: 0,
         performance,
         performanceMana: {
           current: this.deps.player.stamina,
@@ -226,6 +234,11 @@ export class CharacterSkill {
         state: ready ? `Space 放置参考书 · 充能 ${charges}` : `充能 ${charges}`,
         detail: `场上 ${this.books.length} 本${recharging}`,
         ready,
+        description: this.cfg.description,
+        cooldownRemainingMs:
+          this.charges < this.cfg.maxCharges && this.rechargeAt !== Infinity
+            ? Math.max(0, this.rechargeAt - now)
+            : 0,
       }
     }
     if (this.buffUntil > now) {
@@ -234,7 +247,9 @@ export class CharacterSkill {
         level: this.cfg.level,
         state: `生效中 · 攻速 +${Math.round(this.buffAttackSpeedPct)}%`,
         detail: `${Math.ceil((this.buffUntil - now) / 1000)} 秒`,
-        ready: true,
+        ready: this.nextReadyAt <= now,
+        description: this.cfg.description,
+        cooldownRemainingMs: Math.max(0, this.nextReadyAt - now),
       }
     }
     if (this.dash) {
@@ -244,6 +259,8 @@ export class CharacterSkill {
         state: '突进中 · 无敌',
         detail: `${this.cfg.distance}px · 沿途伤害 ${this.cfg.dashDamage}`,
         ready: false,
+        description: this.cfg.description,
+        cooldownRemainingMs: Math.max(0, this.nextReadyAt - now),
       }
     }
     const remain = Math.max(0, this.nextReadyAt - now)
@@ -256,6 +273,8 @@ export class CharacterSkill {
           ? `攻速 +${this.cfg.attackSpeedPct}% · ${this.cfg.durationMs / 1000} 秒`
           : `突进 ${this.cfg.distance}px · 沿途伤害 ${this.cfg.dashDamage}`,
       ready: remain <= 0,
+      description: this.cfg.description,
+      cooldownRemainingMs: remain,
     }
   }
 
