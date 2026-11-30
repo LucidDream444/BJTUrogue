@@ -66,6 +66,20 @@ export class EnemyEncounterQueue {
     return this.pending.length
   }
 
+  /** 测试场预览用：绕过已读集合，把指定遭遇插到队首且不重复堆积。 */
+  preview(encounter: EnemyEncounter): void {
+    const existing = this.pending.findIndex(
+      (candidate) => candidate.kind === encounter.kind && candidate.entryId === encounter.entryId,
+    )
+    if (existing >= 0) this.pending.splice(existing, 1)
+    this.pending.unshift({ ...encounter })
+  }
+
+  /** 提示超时未查看时丢弃当前项，让后续新怪物仍有机会占住提示位。 */
+  dismissNext(): EnemyEncounter | null {
+    return this.pending.shift() ?? null
+  }
+
   /** 只有玩家按 Tab 时调用；关闭上一页绝不自动打开下一页。 */
   openNext(): EnemyEncounter | null {
     if (this.reading) return this.reading

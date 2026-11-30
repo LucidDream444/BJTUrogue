@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { allocActorId } from '@/core/actor/ActorModel'
-import { ChessBlastModel, crossContains, crossOutline } from './ChessBlastModel'
+import { ChessBlastModel, blastRulesForDamage, crossContains, crossOutline } from './ChessBlastModel'
 import type { Point, BlastRules } from './ChessBlastModel'
 import type { EnemyBridge } from './EnemyBridge'
 import type { Player } from './Player'
@@ -14,7 +14,7 @@ export class ChessField {
   private effects:(Point & {startedAt:number})[]=[]
   constructor(scene:Phaser.Scene,private player:Player,private enemies:EnemyBridge,
     private rank:CharacterSkillConfig,_now:number,private readonly click:(heavy:boolean)=>void){
-    this.rules=scene.cache.json.get('yichuan.json').blast
+    this.rules=blastRulesForDamage(scene.cache.json.get('yichuan.json').blast,rank.pageDamage)
     this.model=new ChessBlastModel(this.rules)
     this.ink=scene.add.graphics()
   }
@@ -98,9 +98,10 @@ export class ChessField {
     }
   }
   status(now:number){
-    const seconds=Math.ceil(Math.max(0,(this.model.refillAt??now)-now)/1000)
+    const remainingMs=Math.max(0,(this.model.refillAt??now)-now),seconds=Math.ceil(remainingMs/1000)
     return {name:'天下劫',level:this.rank.level,ready:this.model.stock>0,
-      state:`棋子 ${this.model.stock}/${this.rules.charges} · ${seconds ? `${seconds}秒后补满` : '已就绪'}`,
+      cooldownRemainingMs:remainingMs,
+      state:`棋子 ${this.model.stock}/${this.rules.charges} · 每颗${this.rules.damage}伤害 · ${seconds ? `${seconds}秒后补满` : '已就绪'}`,
       detail:this.ultimate ? '左键落子 · 1.5秒后十字爆炸 · 空格退出' : '空格布棋 · 每30秒补满4颗'}
   }
   clear():void {this.model.clear();this.effects=[];this.ink.clear()}

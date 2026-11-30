@@ -14,6 +14,7 @@ import {
   convertedRunCoins,
   effectiveStats,
   isUnlocked,
+  nextSkillRankIndex,
   settleRun,
   skillLevelOf,
   skillUpgradeCost,
@@ -84,7 +85,18 @@ describe('meta.json 角色技能', () => {
       expect(level.cooldownMs).toBe(0)
     }
     expect(skill.levels.map((level) => level.manaCost)).toEqual([20, 18, 16, 14])
-    expect(skill.levels.map((level) => level.redRadius)).toEqual([180, 190, 200, 220])
+    expect(skill.levels.map((level) => level.redRadius)).toEqual([190, 215, 245, 280])
+    expect(
+      skill.levels.map((level) =>
+        Math.round(level.redDamage * (1 + (level.maxStacks - 1) * level.redDamagePerStackPct / 100)),
+      ),
+    ).toEqual([26, 42, 64, 99])
+    expect(skill.levels.map((level) => level.blueShieldRestore * level.maxStacks)).toEqual([
+      20, 30, 45, 65,
+    ])
+    expect(META.characters.yichuan!.skill.levels.map((level) => level.pageDamage)).toEqual([
+      110, 145, 180, 220,
+    ])
   })
 })
 
@@ -93,6 +105,18 @@ describe('统一技能升级流程', () => {
     const p = profile()
     expect(skillLevelOf(p, META, 'student')).toBe(1)
     expect(skillLevelOf(p, META, 'athlete')).toBe(0)
+  })
+
+  it('只会开放下一个待升级阶位，不能跳级选择', () => {
+    const p = profile()
+    expect(nextSkillRankIndex(p, META, 'student')).toBe(1)
+    expect(nextSkillRankIndex(p, META, 'athlete')).toBeNull()
+    p.currency.coins = 10_000
+    expect(buySkillUpgrade(p, META, 'student').ok).toBe(true)
+    expect(nextSkillRankIndex(p, META, 'student')).toBe(2)
+    expect(buySkillUpgrade(p, META, 'student').ok).toBe(true)
+    expect(buySkillUpgrade(p, META, 'student').ok).toBe(true)
+    expect(nextSkillRankIndex(p, META, 'student')).toBeNull()
   })
 
   it('新生按 1→2→3→4 顺序购买，费用来自同一数组', () => {

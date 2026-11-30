@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { ChessBlastModel, crossContains, type BlastRules } from './ChessBlastModel'
-const rules:BlastRules={charges:4,refreshMs:30000,delayMs:1500,extent:216,halfWidth:72,damage:1000,effectMs:700}
+import { ChessBlastModel, blastRulesForDamage, crossContains, type BlastRules } from './ChessBlastModel'
+const rules:BlastRules={charges:4,refreshMs:30000,delayMs:1500,extent:216,halfWidth:72,damage:110,effectMs:700}
 const origin={x:0,y:0}
 describe('天下劫四子延时爆破',()=>{
+  it('技能等级覆盖每颗棋子伤害，不改数量、范围或补满周期',()=>{
+    expect(blastRulesForDamage(rules,220)).toMatchObject({
+      damage:220,charges:4,refreshMs:30000,extent:216,halfWidth:72,
+    })
+    expect(blastRulesForDamage(rules,0)).toBe(rules)
+  })
   it('四次落子后退出布棋，第五次不消耗或产生棋子',()=>{
     const m=new ChessBlastModel(rules);expect(m.toggle(0)).toBe(true)
     for(let i=0;i<4;i++)expect(m.deploy({x:i*60,y:0},100+i*10)).toBe(true)

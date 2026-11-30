@@ -1,215 +1,147 @@
 import Phaser from 'phaser'
-import { ARCHIVE_ART } from '@/core/assetManifest'
+import { SKILL_ART } from '@/core/assetManifest'
 import { textureKeyFor } from '@/core/assets'
 import { ARCHIVE_THEME as A } from '../meta/ui/theme'
 import type { CombatSession } from './CombatSession'
-import type { PerformanceSnapshot } from './GoosePerformance'
-import { BOTTOM_HUD, combatHudLayout } from './bottomHudLayout'
-import { hudText, paintHudPlate, placeHud } from './CombatHudSkin'
+import type { SkillStatus } from './CharacterSkill'
+import { HUD_BASE, combatHudLayout } from './bottomHudLayout'
+import { hudText, placeHud } from './CombatHudSkin'
+import {
+  formatSkillCooldown,
+  skillCooldownRemainingMs,
+  skillTooltipLines,
+} from './skillHudModel'
 
-/** Three dedicated text rows keep skill name, state and effects from colliding. */
+/** 圆形主动技能键：冷却遮罩、剩余秒数与悬浮说明都围绕同一个图标。 */
 export class SkillHud {
   private readonly root: Phaser.GameObjects.Container
-  private readonly panel: Phaser.GameObjects.Graphics
-  private readonly title: Phaser.GameObjects.Text
-  private readonly state: Phaser.GameObjects.Text
-  private readonly detail: Phaser.GameObjects.Text
-  private readonly performanceRoot: Phaser.GameObjects.Container
-  private readonly performancePanel: Phaser.GameObjects.Rectangle
-  private readonly performanceTitle: Phaser.GameObjects.Text
-  private readonly performanceTimer: Phaser.GameObjects.Text
-  private readonly redStackText: Phaser.GameObjects.Text
-  private readonly blueStackText: Phaser.GameObjects.Text
-  private readonly performanceHint: Phaser.GameObjects.Text
-  private readonly track: Phaser.GameObjects.Rectangle
-  private readonly beat: Phaser.GameObjects.Arc
-  private readonly target: Phaser.GameObjects.Arc
-
-  private readonly level: Phaser.GameObjects.Text
-  private readonly key: Phaser.GameObjects.Rectangle
+  private readonly halo: Phaser.GameObjects.Arc
+  private readonly disc: Phaser.GameObjects.Arc
   private readonly icon: Phaser.GameObjects.Image
-  private readonly keyLabel: Phaser.GameObjects.Text
-  private signature = ''
-  private ready: boolean | null = null
+  private readonly cooldown: Phaser.GameObjects.Text
+  private readonly spacePlate: Phaser.GameObjects.Rectangle
+  private readonly spaceLabel: Phaser.GameObjects.Text
+  private readonly tooltip: Phaser.GameObjects.Container
+  private readonly tooltipPanel: Phaser.GameObjects.Graphics
+  private readonly tooltipTitle: Phaser.GameObjects.Text
+  private readonly tooltipBody: Phaser.GameObjects.Text
+  private cooling: boolean | null = null
+  private tooltipStatus = ''
+
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly session: CombatSession,
   ) {
-    this.root = scene.add.container(0, 0).setScrollFactor(0).setDepth(5012)
-    this.panel = scene.add.graphics()
+    this.root = scene.add.container(0, 0).setScrollFactor(0).setDepth(15020)
+    const center = HUD_BASE.skillSize / 2
+    this.halo = scene.add
+      .circle(center, center, center - 1, A.cobalt, 0.18)
+      .setStrokeStyle(3, A.cobalt, 0.92)
+    this.disc = scene.add
+      .circle(center, center, center - 7, A.glass, 1)
+      .setStrokeStyle(2, A.brass, 0.9)
+      .setInteractive({ useHandCursor: true })
     this.icon = scene.add
-      .image(33, 30, textureKeyFor(scene, ARCHIVE_ART.book))
-      .setDisplaySize(36, 38)
-    this.key = scene.add.rectangle(34, 63, 48, 19, A.ink).setStrokeStyle(1, A.brass)
-    this.keyLabel = hudText(scene, 34, 63, 'SPACE', 10, A.muted).setOrigin(0.5)
-    this.title = hudText(scene, 70, 12, '', 15, A.paper)
-    this.level = hudText(scene, 338, 13, '', 12, A.muted).setOrigin(1, 0)
-    this.state = hudText(scene, 70, 37, '', 13, A.energy)
-    this.detail = hudText(scene, 70, 60, '', 11, A.muted)
+      .image(center, center - 8, textureKeyFor(scene, SKILL_ART.referenceBook))
+      .setDisplaySize(58, 58)
+    this.cooldown = hudText(scene, center, center - 6, '', 20, '#ffffff')
+      .setOrigin(0.5)
+      .setFontStyle('bold')
+      .setStroke('#0c1118', 4)
+    this.spacePlate = scene.add
+      .rectangle(center, HUD_BASE.skillSize - 18, 58, 20, A.charcoal, 0.96)
+      .setStrokeStyle(1, A.cobalt, 0.9)
+    this.spaceLabel = hudText(scene, center, HUD_BASE.skillSize - 18, 'SPACE', 11, A.white)
+      .setOrigin(0.5)
+      .setLetterSpacing(1)
+    this.tooltip = scene.add.container(76, -18)
+    this.tooltipPanel = scene.add.graphics()
+    this.tooltipPanel
+      .fillStyle(A.ink, 0.96)
+      .fillRoundedRect(0, 0, 300, 184, 10)
+      .lineStyle(2, A.cobalt, 0.9)
+      .strokeRoundedRect(0, 0, 300, 184, 10)
+    this.tooltipTitle = scene.add.text(16, 13, '', {
+      fontFamily: A.font,
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: A.pageBlue,
+    })
+    this.tooltipBody = scene.add.text(16, 42, '', {
+      fontFamily: A.font,
+      fontSize: '12px',
+      color: A.pageBlue,
+      lineSpacing: 5,
+      wordWrap: { width: 268, useAdvancedWrap: true },
+    })
+    this.tooltip.add([
+      this.tooltipPanel,
+      this.tooltipTitle,
+      this.tooltipBody,
+    ])
+    this.tooltip.setVisible(false)
+
     this.root.add([
-      this.panel,
+      this.halo,
+      this.disc,
       this.icon,
-      this.key,
-      this.keyLabel,
-      this.title,
-      this.level,
-      this.state,
-      this.detail,
+      this.cooldown,
+      this.spacePlate,
+      this.spaceLabel,
+      this.tooltip,
     ])
-    const width = 560
-    this.performanceRoot = scene.add.container(0, 0).setScrollFactor(0).setDepth(5013)
-    this.performancePanel = scene.add
-      .rectangle(0, 0, width, 106, 0x101822, 0.96)
-      .setOrigin(0)
-      .setStrokeStyle(2, 0x7bc7e8, 0.9)
-    this.performanceTitle = scene.add.text(18, 10, '演奏 · Space 结束', {
-      fontFamily: 'Microsoft YaHei',
-      fontSize: '17px',
-      color: '#edf7ff',
-    })
-    this.performanceTimer = scene.add
-      .text(width - 18, 10, '', {
-        fontFamily: 'Microsoft YaHei',
-        fontSize: '13px',
-        color: '#9bc8dd',
-      })
-      .setOrigin(1, 0)
-    this.redStackText = scene.add.text(18, 35, '', {
-      fontFamily: 'Microsoft YaHei',
-      fontSize: '13px',
-      color: '#ff7777',
-    })
-    this.blueStackText = scene.add.text(200, 35, '', {
-      fontFamily: 'Microsoft YaHei',
-      fontSize: '13px',
-      color: '#73c7ff',
-    })
-    this.performanceHint = scene.add
-      .text(width - 18, 35, '左键红歌 · 右键蓝歌', {
-        fontFamily: 'Microsoft YaHei',
-        fontSize: '12px',
-        color: '#d7e4ec',
-      })
-      .setOrigin(1, 0)
-    this.track = scene.add.rectangle(26, 78, width - 52, 7, 0x273846, 1).setOrigin(0, 0.5)
-    this.beat = scene.add.circle(26, 78, 10, 0xffdf8b, 1)
-    this.target = scene.add.circle(width - 26, 78, 10, 0x000000, 0).setStrokeStyle(3, 0xffdf8b, 0.9)
-    this.performanceRoot.add([
-      this.performancePanel,
-      this.performanceTitle,
-      this.performanceTimer,
-      this.redStackText,
-      this.blueStackText,
-      this.performanceHint,
-      this.track,
-      this.beat,
-      this.target,
-    ])
-    this.performanceRoot.setVisible(false)
     this.update()
   }
+
   update(): void {
     const status = this.session.skillStatus()
     if (!status) {
       this.root.setVisible(false)
-      this.performanceRoot.setVisible(false)
       return
     }
-    const performance = status.performance
-    if (performance?.active) {
-      this.root.setVisible(false)
-      this.performanceRoot.setVisible(true)
-      this.layoutPerformance()
-      this.updatePerformance(performance, status.performanceMana)
-      return
-    }
-    this.performanceRoot.setVisible(false)
     this.root.setVisible(true)
     const c = this.scene.cameras.main
-    placeHud(this.root, c, combatHudLayout(c.width, c.height).skill)
-    const signature = JSON.stringify(status)
-    if (signature === this.signature) return
-    this.signature = signature
-    if (this.ready !== status.ready) {
-      this.ready = status.ready
-      paintHudPlate(this.panel, 0, BOTTOM_HUD.skillWidth, BOTTOM_HUD.height, status.ready)
-      this.key.setStrokeStyle(1, status.ready ? A.cyan : A.brass)
-      this.icon.setAlpha(status.ready ? 1 : 0.5)
-      this.keyLabel.setColor(status.ready ? A.energy : A.muted)
+    const layout = combatHudLayout(c.width, c.height)
+    placeHud(this.root, c, layout.skill)
+    const pointer = this.scene.input.activePointer
+    const centerX = layout.skill.x + layout.skill.width / 2
+    const centerY = layout.skill.y + layout.skill.height / 2
+    // 提示层保证至少 82% 的设计字号，避免 640×360 下缩成不可读的小字。
+    this.tooltip.setScale(Math.max(layout.skill.scale, 0.82) / layout.skill.scale)
+    this.tooltip.setVisible(
+      Math.hypot(pointer.x - centerX, pointer.y - centerY) <= layout.skill.width / 2,
+    )
+    const remainingMs = skillCooldownRemainingMs(status)
+    const cooling = !status.ready && status.performance?.active !== true
+    if (cooling !== this.cooling) {
+      this.cooling = cooling
+      this.halo
+        .setFillStyle(cooling ? A.ink : A.cobalt, cooling ? 0.2 : 0.18)
+        .setStrokeStyle(3, cooling ? A.brass : A.cobalt, cooling ? 0.45 : 0.92)
+      this.disc
+        .setFillStyle(cooling ? A.charcoal : A.glass, 1)
+        .setStrokeStyle(2, cooling ? A.brass : A.brass, cooling ? 0.35 : 0.9)
+      if (cooling) this.icon.setTintFill(0x111111)
+      else this.icon.clearTint()
+      this.spacePlate.setFillStyle(cooling ? 0x111111 : A.charcoal, 0.96)
+      this.spaceLabel.setColor(cooling ? '#aeb4c2' : A.white)
     }
-    this.title.setText(status.name)
-    this.title.setScale(Math.min(1, 210 / Math.max(1, this.title.width)))
-    this.level.setText(`Lv.${status.level}`)
-    this.state.setText(status.state.replace(/^Space\s*/, ''))
-    this.state
-      .setScale(Math.min(1, 267 / Math.max(1, this.state.width)))
-      .setColor(status.ready ? A.energy : A.muted)
-    // Presentation rounding only: prevents fractional recharge seconds spilling beyond the panel.
-    this.detail.setText(
-      status.detail.replace(
-        /(\d+)\.(\d{2,})s/g,
-        (_, whole: string, fraction: string) => `${Number(`${whole}.${fraction}`).toFixed(1)}s`,
-      ),
-    )
-    this.detail.setScale(Math.min(1, 267 / Math.max(1, this.detail.width)))
+    const cooldownLabel = formatSkillCooldown(remainingMs)
+    this.cooldown
+      .setVisible(cooling)
+      .setText(cooldownLabel || '…')
+    this.updateTooltip(status)
   }
 
-  private layoutPerformance(): void {
-    const camera = this.scene.cameras.main
-    const layout = combatHudLayout(camera.width, camera.height)
-    const width = 560
-    const scale = Math.min(
-      1,
-      (camera.width - 32) / width,
-      (camera.height - layout.skill.y - 18) / 106,
-    )
-    placeHud(this.performanceRoot, camera, {
-      x: BOTTOM_HUD.margin,
-      y: layout.skill.y,
-      width,
-      height: 106,
-      scale,
-    })
-  }
-
-  private updatePerformance(
-    performance: PerformanceSnapshot,
-    mana: { current: number; maximum: number; songCost: number } | undefined,
-  ): void {
-    this.performanceTimer.setText(
-      mana
-        ? `魔力 ${Math.ceil(mana.current)}/${Math.ceil(mana.maximum)} · 每首 ${mana.songCost}`
-        : '',
-    )
-    this.redStackText.setText(
-      `红 ${performance.redStacks}/${performance.maxStacks}  ${this.stackTimer(performance.redRemainingMs)}`,
-    )
-    this.blueStackText.setText(
-      `蓝 ${performance.blueStacks}/${performance.maxStacks}  ${this.stackTimer(performance.blueRemainingMs)}`,
-    )
-    const lastX = this.performancePanel.width - 26
-    this.beat.setPosition(26 + (lastX - 26) * performance.beatProgress, 78)
-    this.beat.setFillStyle(performance.onBeat ? 0xfff3ba : 0xffdf8b, 1)
-    this.target.setStrokeStyle(
-      performance.onBeat ? 4 : 3,
-      performance.onBeat ? 0xffffff : 0xffdf8b,
-      performance.onBeat ? 1 : 0.9,
-    )
-    this.performanceHint.setText(
-      performance.onBeat
-        ? '节拍命中 · 左键红歌 / 右键蓝歌'
-        : '左键红歌 · 右键蓝歌',
-    )
-    this.performancePanel.setStrokeStyle(2, performance.onBeat ? 0xffffff : 0x7bc7e8, 0.9)
-  }
-
-  private stackTimer(remainingMs: number): string {
-    return remainingMs > 0 ? `${(remainingMs / 1000).toFixed(1)}s` : '—'
+  private updateTooltip(status: SkillStatus): void {
+    const signature = `${status.name}:${status.level}:${status.description ?? ''}:${status.state}:${status.detail}`
+    if (signature === this.tooltipStatus) return
+    this.tooltipStatus = signature
+    this.tooltipTitle.setText(`${status.name} · Lv.${status.level}`)
+    this.tooltipBody.setText(skillTooltipLines(status).join('\n'))
   }
 
   destroy(): void {
-    this.root.destroy()
-    for (const child of [...this.performanceRoot.list]) child.destroy()
-    this.performanceRoot.destroy()
+    this.root.destroy(true)
   }
 }

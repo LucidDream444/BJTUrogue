@@ -68,6 +68,21 @@ export function skillLevelOf(
   return isUnlocked(profile, characterId) ? 1 : 0
 }
 
+/**
+ * 下一个待解锁阶位的数组下标；已满级或角色尚未解锁时返回 null。
+ *
+ * 技能只能顺序升级，所以界面不应把四个阶位都当成独立选项。
+ */
+export function nextSkillRankIndex(
+  profile: ProfileData,
+  meta: MetaConfig,
+  characterId: string,
+): number | null {
+  if (!meta.characters[characterId]?.skill || !isUnlocked(profile, characterId)) return null
+  const level = skillLevelOf(profile, meta, characterId)
+  return level < SKILL_MAX_LEVEL ? level : null
+}
+
 /** 当前角色已经付费买了多少次技能升级。 */
 export function skillUpgradeCount(profile: ProfileData, meta: MetaConfig, characterId: string): number {
   return Math.max(0, skillLevelOf(profile, meta, characterId) - 1)
