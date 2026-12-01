@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { allocActorId } from '@/core/actor/ActorModel'
+import { isMobileLike } from '@/core/mobileShell'
 import type { GameClock } from '@/core/time'
 import type { EnemyBridge } from './EnemyBridge'
 import type { Player } from './Player'
@@ -21,6 +22,7 @@ export interface TalentCombatDeps {
 
 /** Queues proc work out of physics callbacks. Damage, visuals and pool budgets are independent. */
 export class TalentCombat {
+  private readonly mobile = isMobileLike()
   private hits: TalentHit[] = []
   private attacks: TalentAttack[] = []
   private kills: { id: number; x: number; y: number }[] = []
@@ -239,7 +241,7 @@ export class TalentCombat {
           const from=visual.points[j-1]!,to=visual.points[j]!
           for(const [width,alpha]of [[12,.09],[5,.4],[2,1]]){
             g.lineStyle(width!,visual.color,alpha!*fade).beginPath().moveTo(from.x,from.y)
-            for(let k=1;k<=8;k++){const wave=k===8?0:Math.sin(k*17+now/25)*10;g.lineTo(from.x+(to.x-from.x)*k/8+wave,from.y+(to.y-from.y)*k/8-wave)}g.strokePath()
+            for(let k=1;k<=8;k++){const wave=k===8||this.mobile?0:Math.sin(k*17+now/25)*10;g.lineTo(from.x+(to.x-from.x)*k/8+wave,from.y+(to.y-from.y)*k/8-wave)}g.strokePath()
           }
         }
       }else{g.fillStyle(visual.color,.09*fade).fillCircle(visual.x,visual.y,visual.radius*progress);g.lineStyle(3*fade,visual.color,.8*fade).strokeCircle(visual.x,visual.y,visual.radius*(.2+.8*progress))}
@@ -249,7 +251,7 @@ export class TalentCombat {
       g.fillStyle(0xc37aff,.06).fillCircle(field.x,field.y,field.radius)
       g.fillStyle(0x100d24,.9).fillCircle(field.x,field.y,17)
       g.lineStyle(2,0xf3a3ff,.9).strokeCircle(field.x,field.y,23)
-      for(let i=0;i<7;i++){const angle=now/350+i*Math.PI*2/7,radius=30+(i*17+(1-progress)*110)%100;g.lineStyle(1.5,0xd39cff,.5).lineBetween(field.x+Math.cos(angle)*radius,field.y+Math.sin(angle)*radius,field.x+Math.cos(angle+.25)*(radius-12),field.y+Math.sin(angle+.25)*(radius-12))}
+      for(let i=0;i<7;i++){const angle=(this.mobile?0:now/350)+i*Math.PI*2/7,radius=30+(i*17+(1-progress)*110)%100;g.lineStyle(1.5,0xd39cff,.5).lineBetween(field.x+Math.cos(angle)*radius,field.y+Math.sin(angle)*radius,field.x+Math.cos(angle+.25)*(radius-12),field.y+Math.sin(angle+.25)*(radius-12))}
     }
     for(const orbit of this.orbits){const point=this.orbitPoint(orbit,now);if(this.deps.terrain.crossesSolid({x:this.deps.player.x,y:this.deps.player.feetY},point))continue;g.fillStyle(0xa4f6d0,.1).fillCircle(point.x,point.y,14);g.fillStyle(0xa4f6d0,.9).fillCircle(point.x,point.y,5);g.fillStyle(0xffffff).fillCircle(point.x,point.y,2)}
     if(run.has('moving_shield')&&this.deps.player.model.shield>0){const p=this.deps.player;g.lineStyle(1.5,0x9bedef,.4).strokeCircle(p.x,p.feetY-10,p.model.stats.radius+8)}

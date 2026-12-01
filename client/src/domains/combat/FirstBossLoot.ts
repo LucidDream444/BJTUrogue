@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import { WEAPON_ART } from '@/core/assetManifest'
 import type { WeaponId } from './config'
 import { textureKeyFor } from '@/core/assets'
@@ -30,6 +31,7 @@ interface ChestRuntime {
  * 要在场地里同时刷新三个。普通闯关仍然只 `spawn()` 一个，行为不变。
  */
 export class FirstBossLoot {
+  private readonly mobile = isMobileLike()
   private chests: ChestRuntime[] = []
   private readonly halo: Phaser.GameObjects.Graphics
   private readonly ground: GroundWeapon[] = []
@@ -97,7 +99,7 @@ export class FirstBossLoot {
         .setDisplaySize(this.session.cfg.chest.visualSize, this.session.cfg.chest.visualSize)
         .setDepth(point.y + 1)
       const hint = this.scene.add
-        .text(point.x, point.y - 48, '宝箱 · 靠近按 E', {
+        .text(point.x, point.y - 48, this.mobile ? '宝箱 · 靠近点互动键' : '宝箱 · 靠近按 E', {
           fontFamily: 'Microsoft YaHei',
           fontSize: '14px',
           color: '#fff1ac',
@@ -124,7 +126,7 @@ export class FirstBossLoot {
       .setDisplaySize(51, 46)
       .setDepth(p.y + 10)
     const label = this.scene.add
-      .text(p.x, p.y - 38, def.name + ' · 按 E 拾取', {
+      .text(p.x, p.y - 38, def.name + (this.mobile ? ' · 点互动键拾取' : ' · 按 E 拾取'), {
         fontFamily: 'Microsoft YaHei',
         fontSize: '12px',
         color: '#f9e8bd',
@@ -189,9 +191,10 @@ export class FirstBossLoot {
       true,
       chest,
     )
-    chest.hint.setText('宝箱已开启 · 靠近武器按 E')
+    chest.hint.setText(this.mobile ? '宝箱已开启 · 靠近后点互动键' : '宝箱已开启 · 靠近武器按 E')
     item.label.setText(
-      this.session.cfg.weapons.find((w) => w.id === item.id)!.name + ' · 靠近自动拾取 / E',
+      this.session.cfg.weapons.find((w) => w.id === item.id)!.name +
+        (this.mobile ? ' · 靠近自动拾取 / 互动键' : ' · 靠近自动拾取 / E'),
     )
   }
   private pickup(item: GroundWeapon): void {
@@ -205,7 +208,11 @@ export class FirstBossLoot {
     }
     if (this.session.inventory.length >= 2) {
       this.choice = item
-      item.label.setText('按 1 / 2 替换 · 旧武器留在脚边\nEsc 取消，地面武器保留')
+      item.label.setText(
+        this.mobile
+          ? '武器槽已满 · 点互动键取消\n旧武器留在脚边'
+          : '按 1 / 2 替换 · 旧武器留在脚边\nEsc 取消，地面武器保留',
+      )
     }
   }
   private collect(item: GroundWeapon): void {
@@ -216,7 +223,7 @@ export class FirstBossLoot {
     item.label.destroy()
     if (item.reward && item.chest) {
       item.chest.state = 'collected'
-      item.chest.hint.setText('已拾取武器 · 1 / 2 或 Q 切换')
+      item.chest.hint.setText(this.mobile ? '已拾取武器 · 点换武器键切换' : '已拾取武器 · 1 / 2 或 Q 切换')
     }
     if (this.choice === item) this.choice = null
   }
@@ -239,7 +246,8 @@ export class FirstBossLoot {
   cancelReplacement(): void {
     if (!this.choice) return
     this.choice.label.setText(
-      this.session.cfg.weapons.find((w) => w.id === this.choice!.id)!.name + ' · 按 E 拾取',
+      this.session.cfg.weapons.find((w) => w.id === this.choice!.id)!.name +
+        (this.mobile ? ' · 点互动键拾取' : ' · 按 E 拾取'),
     )
     this.choice = null
   }
@@ -284,7 +292,9 @@ export class FirstBossLoot {
     }
   }
   private drawHalo(x: number, y: number, color: number, now: number): void {
-    this.halo.lineStyle(2, color, 0.55 + 0.2 * Math.sin(now / 300)).strokeEllipse(x, y + 16, 55, 18)
+    this.halo
+      .lineStyle(2, color, this.mobile ? 0.65 : 0.55 + 0.2 * Math.sin(now / 300))
+      .strokeEllipse(x, y + 16, 55, 18)
   }
   destroy(): void {
     if (this.disposed) return

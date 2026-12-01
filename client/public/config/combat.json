@@ -7,6 +7,11 @@
     "voiceHurtCooldownMs": 700,
     "bgmRate": 0.85
   },
+  "mobileAim": {
+    "range": 520,
+    "coneDegrees": 72,
+    "minConeDegrees": 24
+  },
   "lighting": {
     "enabled": true,
     "playerRadius": 400,
@@ -58,6 +63,8 @@
     "particleMs": 220,
     "hurtFlashMs": 180,
     "hurtFlashAlpha": 0.18,
+    "mobileHurtFlashMs": 140,
+    "mobileHurtFlashAlpha": 0.1,
     "hurtShakeMs": 90,
     "hurtShakeIntensity": 0.002
   },

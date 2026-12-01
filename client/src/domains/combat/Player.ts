@@ -74,6 +74,8 @@ export class Player {
   private facingLeft = false
   private moving = false
   private controlVelocity: MovementVector = { x: 0, y: 0 }
+  /** 触摸摇杆输出；null = 继续读键盘。 */
+  private touchMove: MovementVector | null = null
   private isYichuan = false
 
 
@@ -246,6 +248,11 @@ export class Player {
       alive: this.model.alive,
     }
   }
+  /** 设置触摸摇杆方向；传 null 恢复键盘输入。向量不必归一化。 */
+  setTouchMove(move: MovementVector | null): void {
+    this.touchMove = move === null ? null : { x: move.x, y: move.y }
+  }
+
   move(dtMs: number, enabled: boolean, external: MovementVector = { x: 0, y: 0 }, speedMultiplier = 1): void {
     if (!enabled || !this.model.alive) {
       this.body.stop()
@@ -254,8 +261,8 @@ export class Player {
       this.runAnimationMs = 0
       return
     }
-    const dx = Number(this.keys.D!.isDown) - Number(this.keys.A!.isDown),
-      dy = Number(this.keys.S!.isDown) - Number(this.keys.W!.isDown)
+    const dx = this.touchMove?.x ?? (Number(this.keys.D!.isDown) - Number(this.keys.A!.isDown)),
+      dy = this.touchMove?.y ?? (Number(this.keys.S!.isDown) - Number(this.keys.W!.isDown))
     this.gooseFacing = gooseDirection(dx, dy, this.gooseFacing)
     // Movement sets the default facing; active mouse fire can override it afterwards.
     if (dx !== 0) this.facingLeft = dx < 0
@@ -623,6 +630,7 @@ export class Player {
     this.controlVelocity = { x: 0, y: 0 }
   }
   clearInput(): void {
+    this.touchMove = null
     this.clearMovementInertia()
     for (const key of Object.values(this.keys)) key.reset()
     this.body.stop()

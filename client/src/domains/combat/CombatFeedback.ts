@@ -4,6 +4,7 @@ import type { GameClock } from '@/core/time'
 import type { CombatEvents } from './events'
 import type { CombatConfig } from './config'
 import { DamageBatches } from './DamageBatches'
+import { isMobileLike } from '@/core/mobileShell'
 interface Floating {
   text: Phaser.GameObjects.Text
   until: number
@@ -24,6 +25,8 @@ export class CombatFeedback {
   private readonly warning: Phaser.GameObjects.Rectangle
   private hurtAt = -Infinity
   private hurtColor = 0xff3344
+  private readonly hurtFlashMs: number
+  private readonly hurtFlashAlpha: number
   constructor(
     scene: Phaser.Scene,
     bus: TypedBus<CombatEvents>,
@@ -32,6 +35,11 @@ export class CombatFeedback {
     position: (id: number) => { x: number; y: number } | null,
   ) {
     this.batches = new DamageBatches(cfg.feedback.aggregateMs, cfg.feedback.maxFloaters)
+    const mobile = isMobileLike()
+    this.hurtFlashMs =
+      (mobile ? cfg.feedback.mobileHurtFlashMs : undefined) ?? cfg.feedback.hurtFlashMs
+    this.hurtFlashAlpha =
+      (mobile ? cfg.feedback.mobileHurtFlashAlpha : undefined) ?? cfg.feedback.hurtFlashAlpha
     for (let i = 0; i < cfg.feedback.maxFloaters; i++)
       this.floats.push({
         text: scene.add
@@ -126,8 +134,7 @@ export class CombatFeedback {
       .setSize(camera.width, camera.height)
       .setFillStyle(
         this.hurtColor,
-        Math.max(0, 1 - (now - this.hurtAt) / this.cfg.feedback.hurtFlashMs) *
-          this.cfg.feedback.hurtFlashAlpha,
+        Math.max(0, 1 - (now - this.hurtAt) / this.hurtFlashMs) * this.hurtFlashAlpha,
       )
   }
   destroy(): void {

@@ -6,9 +6,10 @@ import type { ProfileStore } from '../profile/ProfileStore'
 import type { RunInput, SettleOutcome } from '../progress/progress'
 import { Button } from '../ui/Button'
 import { buildOverlayFrame, type OverlaySink } from '../ui/overlayFrame'
-import { OverlayLayer } from '../ui/overlayLayer'
+import { OverlayLayer, uiViewport } from '../ui/overlayLayer'
 import { SaveStatusBanner } from '../ui/SaveStatusBanner'
 import { THEME, fontPx } from '../ui/theme'
+import { isMobileLike } from '@/core/mobileShell'
 
 /** 宿主（D1 的战斗场景）必须提供这四件事。 */
 export interface SettlementHost {
@@ -112,15 +113,18 @@ export class SettlementOverlay {
         this.parts.push(...button.parts)
       },
     }
+    const view = uiViewport(this.scene)
+    const mobile = isMobileLike()
     const frame = buildOverlayFrame(
       this.scene,
       sink,
       {
-        screenWidth: this.scene.scale.width,
-        screenHeight: this.scene.scale.height,
+        screenWidth: view.width,
+        screenHeight: view.height,
         title: '本局结束',
-        panelWidth: 560,
-        panelHeight: 400,
+        // 移动端横屏高度只有 320—430：原 560×400 会顶出屏幕、底部文字被裁。
+        panelWidth: mobile ? Math.min(540, Math.max(320, view.width - 20)) : 560,
+        panelHeight: mobile ? Math.min(340, Math.max(280, view.height - 20)) : 400,
         // 结算是个死胡同：只有「重新开始」和「返回主菜单」两条路，没有"关闭"。
         showClose: false,
       },
@@ -152,7 +156,7 @@ export class SettlementOverlay {
       ['当前总计', `${s?.coinsTotal ?? 0} 币`],
     ]
     rows.forEach(([label, value], i) => {
-      const y = frame.contentTop + 62 + i * 26
+      const y = frame.contentTop + (mobile ? 40 : 62) + i * (mobile ? 22 : 26)
       sink.track(
         this.scene.add.text(frame.contentLeft + 20, y, label, {
           fontFamily: THEME.font.family,
@@ -162,7 +166,7 @@ export class SettlementOverlay {
       )
       sink.track(
         this.scene.add
-          .text(frame.cx + 200, y, value, {
+          .text(frame.cx + (mobile ? 230 : 200), y, value, {
             fontFamily: THEME.font.family,
             fontSize: fontPx(THEME.font.body),
             color: THEME.text.body,
@@ -173,7 +177,7 @@ export class SettlementOverlay {
 
     sink.track(
       this.scene.add
-        .text(frame.cx, frame.cy + 92, '永久解锁与升级不受死亡影响', {
+        .text(frame.cx, mobile ? frame.contentTop + 178 : frame.cy + 92, '永久解锁与升级不受死亡影响', {
           fontFamily: THEME.font.family,
           fontSize: fontPx(THEME.font.small),
           color: THEME.text.dim,
@@ -199,14 +203,18 @@ export class SettlementOverlay {
       sink.button(
         new Button(
           this.scene,
-          frame.cx + (index - 1) * 166,
-          frame.cy + 140,
+          frame.cx + (index - 1) * (mobile ? 156 : 166),
+          mobile ? frame.cy + frame.panelHeight / 2 - 34 : frame.cy + 140,
           action.label,
           () => {
             this.hide()
             action.onClick()
           },
-          { width: 158, height: 40, fontSize: THEME.font.body },
+          {
+            width: mobile ? 150 : 158,
+            height: mobile ? 34 : 40,
+            fontSize: mobile ? THEME.font.small : THEME.font.body,
+          },
         ),
       )
     })
@@ -214,9 +222,9 @@ export class SettlementOverlay {
     this.saveBanner = new SaveStatusBanner(
       this.scene,
       this.store,
-      this.scene.scale.width / 2,
+      view.width / 2,
       44,
-      this.scene.scale.width,
+      view.width,
     )
     this.parts.push(this.saveBanner.root)
     this.layer?.attach(this.parts)

@@ -3,6 +3,7 @@
  * 登录成功后立即放行,云存档同步在后台继续;角落保留账号/退出入口。
  * 正式 UI 由 D4 后续接替。
  */
+import { isMobileLike } from '@/core/mobileShell'
 import type { CloudSyncService } from './cloudSyncService'
 
 export interface LocalPlayOptions {
@@ -16,6 +17,7 @@ export function mountCloudAuthOverlay(
   localPlay: LocalPlayOptions = {},
 ): () => void {
   let localMode = localPlay.initialLocalMode === true
+  const mobile = isMobileLike()
 
   // 未选择本地模式时显示账号入口;本地模式不会弹出登录请求。
   const gate = document.createElement('div')
@@ -80,17 +82,25 @@ export function mountCloudAuthOverlay(
 
   // 已登录或本地游玩时的小角标。
   const badge = document.createElement('div')
-  badge.style.cssText =
-    'position:fixed;top:120px;left:16px;right:auto;z-index:99999;display:none;align-items:center;' +
-    'justify-content:space-between;gap:8px;width:316px;max-width:calc(100vw - 32px);' +
-    'box-sizing:border-box;background:rgba(27,30,48,0.9);color:#e8e8f0;padding:6px 10px;' +
-    'border-radius:6px;font:13px system-ui,sans-serif'
+  badge.style.cssText = mobile
+    ? 'position:fixed;top:104px;left:12px;right:auto;z-index:99997;display:none;align-items:center;' +
+      'justify-content:space-between;gap:6px;width:auto;max-width:min(210px,calc(100vw - 24px));' +
+      'box-sizing:border-box;background:rgba(27,30,48,0.82);color:#e8e8f0;padding:3px 6px;' +
+      'border-radius:5px;font:11px system-ui,sans-serif'
+    : 'position:fixed;top:120px;left:16px;right:auto;z-index:99999;display:none;align-items:center;' +
+      'justify-content:space-between;gap:8px;width:316px;max-width:calc(100vw - 32px);' +
+      'box-sizing:border-box;background:rgba(27,30,48,0.9);color:#e8e8f0;padding:6px 10px;' +
+      'border-radius:6px;font:13px system-ui,sans-serif'
   const badgeName = document.createElement('span')
+  if (mobile) badgeName.style.cssText =
+    'min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'
   badge.appendChild(badgeName)
   const badgeActionBtn = btn('退出', '#5a3a4a')
-  badgeActionBtn.style.cssText =
-    'flex:none;padding:3px 8px;border-radius:4px;border:1px solid #666;' +
-    'background:#3a2a35;color:#e8e8f0;cursor:pointer;font:12px system-ui,sans-serif'
+  badgeActionBtn.style.cssText = mobile
+    ? 'flex:none;padding:2px 6px;border-radius:4px;border:1px solid #666;' +
+      'background:#3a2a35;color:#e8e8f0;cursor:pointer;font:10px system-ui,sans-serif'
+    : 'flex:none;padding:3px 8px;border-radius:4px;border:1px solid #666;' +
+      'background:#3a2a35;color:#e8e8f0;cursor:pointer;font:12px system-ui,sans-serif'
   badge.appendChild(badgeActionBtn)
   document.body.appendChild(badge)
 
@@ -108,7 +118,7 @@ export function mountCloudAuthOverlay(
     } else if (localMode) {
       gate.style.display = 'none'
       badge.style.display = 'flex'
-      badgeName.textContent = '本地模式 · 进度仅保存在此浏览器'
+      badgeName.textContent = mobile ? '本地模式' : '本地模式 · 进度仅保存在此浏览器'
     } else {
       gate.style.display = 'flex'
       badge.style.display = 'none'
@@ -118,7 +128,7 @@ export function mountCloudAuthOverlay(
       badgeActionBtn.textContent = '退出'
       badgeActionBtn.style.background = '#3a2a35'
     } else {
-      badgeActionBtn.textContent = '登录 / 注册'
+      badgeActionBtn.textContent = mobile ? '登录' : '登录 / 注册'
       badgeActionBtn.style.background = '#3a5a8c'
     }
     onAuthChange?.()

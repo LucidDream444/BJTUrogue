@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 
 /**
  * **「异常」层的传送阵** —— 第七层中间那块可活动区域上方的一个**圆形六芒星**。
@@ -25,6 +26,7 @@ import Phaser from 'phaser'
  * 锁着时灰色、解锁后换成紫色并加快呼吸；脚下那行字说清「按 F 去哪」或「还差几间」。
  */
 export class AnomalyGate {
+  private readonly mobile = isMobileLike()
   /** 圆的半径（世界像素）。比玩家（半径 12）大得多，站进去一眼看得出来。 */
   static readonly RADIUS = 64
 
@@ -87,7 +89,8 @@ export class AnomalyGate {
    * 「回到第 7 层」，不能沿用 7F 的「异常 · 走近按 F」（用户 2026-11-04）。
    */
   setState(unlocked: boolean, remaining: number, label?: string): void {
-    const text = label ?? (unlocked ? '异常 · 走近按 F' : `异常 · 还需走过 ${remaining} 间房`)
+    const raw = label ?? (unlocked ? '异常 · 走近按 F' : `异常 · 还需走过 ${remaining} 间房`)
+    const text = isMobileLike() ? raw.replaceAll('按 F', '点互动键') : raw
     if (this.unlocked === unlocked && this.remaining === remaining && this.text === text) return
     this.unlocked = unlocked
     this.remaining = remaining
@@ -118,7 +121,13 @@ export class AnomalyGate {
     this.gfx.clear()
     if (at === null) return
     const r = AnomalyGate.RADIUS
-    const pulse = this.unlocked ? 0.62 + 0.38 * Math.sin(timeMs / 200) : 0.35 + 0.1 * Math.sin(timeMs / 700)
+    const pulse = this.mobile
+      ? this.unlocked
+        ? 0.82
+        : 0.4
+      : this.unlocked
+        ? 0.62 + 0.38 * Math.sin(timeMs / 200)
+        : 0.35 + 0.1 * Math.sin(timeMs / 700)
     const color = this.unlocked ? 0xb07cff : 0x6b6f86
     // 圆
     this.gfx.fillStyle(color, 0.12 * pulse).fillCircle(at.x, at.y, r)

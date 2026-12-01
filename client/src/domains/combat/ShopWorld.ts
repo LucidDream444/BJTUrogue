@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import { textureKeyFor } from '@/core/assets'
 import { SHOP_ITEM_ART, SHOP_MERCHANT_ART } from '@/core/assetManifest'
 import {
@@ -119,8 +120,12 @@ export class ShopWorld {
     this.pendingText
       .setText(
         this.exchangeActive
-          ? `${weapon?.name ?? pending[0]} · 按 1 / 2 替换槽位 · Esc 取消`
-          : `已购买 ${weapon?.name ?? pending[0]}${more} · 按 E 交换武器`,
+          ? isMobileLike()
+            ? `${weapon?.name ?? pending[0]} · 点下方槽位替换武器`
+            : `${weapon?.name ?? pending[0]} · 按 1 / 2 替换槽位 · Esc 取消`
+          : isMobileLike()
+            ? `已购买 ${weapon?.name ?? pending[0]}${more} · 点互动键交换武器`
+            : `已购买 ${weapon?.name ?? pending[0]}${more} · 按 E 交换武器`,
       )
       .setPosition(player.x, player.y - player.model.stats.radius - 28)
   }

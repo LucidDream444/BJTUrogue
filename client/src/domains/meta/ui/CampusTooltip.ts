@@ -47,12 +47,19 @@ export class CampusTooltip {
   move(pointer: Phaser.Input.Pointer): void {
     if (!this.container.visible) return
     const pad = 14
-    let x = pointer.x + 18
-    let y = pointer.y + 18
-    if (x + CARD_WIDTH > this.scene.scale.width - pad) x = pointer.x - CARD_WIDTH - 18
-    if (y + CARD_HEIGHT > this.scene.scale.height - pad) y = pointer.y - CARD_HEIGHT - 18
-    x = Phaser.Math.Clamp(x, pad, this.scene.scale.width - CARD_WIDTH - pad)
-    y = Phaser.Math.Clamp(y, pad, this.scene.scale.height - CARD_HEIGHT - pad)
+    // 菜单相机在高 DPI 下 zoom=dpr，pointer.x/y 是物理屏幕坐标；说明卡按
+    // CSS 世界坐标摆放，所以用 worldX/worldY，边界也按相机可视世界宽高算。
+    const camera = this.scene.cameras.main
+    const viewWidth = camera.width / camera.zoom
+    const viewHeight = camera.height / camera.zoom
+    const px = pointer.worldX
+    const py = pointer.worldY
+    let x = px + 18
+    let y = py + 18
+    if (x + CARD_WIDTH > viewWidth - pad) x = px - CARD_WIDTH - 18
+    if (y + CARD_HEIGHT > viewHeight - pad) y = py - CARD_HEIGHT - 18
+    x = Phaser.Math.Clamp(x, pad, viewWidth - CARD_WIDTH - pad)
+    y = Phaser.Math.Clamp(y, pad, viewHeight - CARD_HEIGHT - pad)
     this.container.setPosition(x, y)
   }
 

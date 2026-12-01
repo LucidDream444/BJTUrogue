@@ -38,12 +38,24 @@
  */
 
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 
 /**
  * 弹层整块的深度。战斗 HUD 那几层是 1001 / 1010 / 4500 / 10000，
  * 所以这里要压在它们**之上** —— 否则弹层弹出时状态条、血条还会亮在压暗层上面。
  */
 const OVERLAY_DEPTH = 20000
+
+/** 弹层布局用的「屏幕尺寸」：始终按 CSS 视口，而不是高 DPI 下的物理画布。 */
+export function uiViewport(scene: Phaser.Scene): { width: number; height: number; dpr: number } {
+  // PC 完全走原来的 scale 尺寸，dpr 固定 1 —— 保证弹层布局与改动前一致。
+  if (!isMobileLike()) {
+    return { width: scene.scale.width, height: scene.scale.height, dpr: 1 }
+  }
+  const width = Math.max(1, Math.round(window.innerWidth))
+  const height = Math.max(1, Math.round(window.innerHeight))
+  return { width, height, dpr: Math.max(1, scene.scale.width / width) }
+}
 
 export class OverlayLayer {
   private readonly scene: Phaser.Scene
@@ -78,7 +90,10 @@ export class OverlayLayer {
     if (!this.attached) return
     const camera = this.scene.cameras.main
     const topLeft = camera.getWorldPoint(0, 0, this.scratch)
-    this.container.setScale(1 / camera.zoom).setPosition(topLeft.x, topLeft.y)
+    // 弹层按 CSS 像素排版；宿主画布可能是 DPR 倍物理像素，所以先乘 dpr，再抵消相机 zoom。
+    this.container
+      .setScale(uiViewport(this.scene).dpr / camera.zoom)
+      .setPosition(topLeft.x, topLeft.y)
   }
 
   destroy(): void {

@@ -1,4 +1,5 @@
 import { ANIMS } from '@/core/assetManifest'
+import { isMobileLike } from '@/core/mobileShell'
 import { ArchiveUI } from '../ui/ArchiveUI'
 import { ARCHIVE_THEME as A } from '../ui/theme'
 import { codexAnimationKey, moveCodexIndex, type CodexEntry } from './codexCatalog'
@@ -64,7 +65,14 @@ export class CodexPanel {
     else this.buildRoster()
     this.buildPortrait(entry)
     ui.label(90, 816, `收录 / ${this.options.entries.length} 条`, 14, A.muted)
-    ui.label(1465, 813, this.options.footerHint ?? '方向键切换 · Enter 详情 · Esc 返回', 13, A.muted).setOrigin(1, 0)
+    ui.label(
+      1465,
+      813,
+      this.options.footerHint ??
+        (isMobileLike() ? '点击档案查看详情 · 关闭按钮返回' : '方向键切换 · Enter 详情 · Esc 返回'),
+      13,
+      A.muted,
+    ).setOrigin(1, 0)
   }
   private buildRoster(): void {
     const ui = this.ui

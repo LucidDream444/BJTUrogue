@@ -10,7 +10,8 @@ import type { DisplayMode, ProfileData } from '../profile/types'
 import { isUnlocked, totalLevelsFor } from '../progress/progress'
 import type { RunSnapshot } from '../pause/runSnapshot'
 import { ArchiveUI } from './ArchiveUI'
-import { HELP_SECTIONS } from './helpContent'
+import { helpSectionsFor } from './helpContent'
+import { isMobileLike } from '@/core/mobileShell'
 import { ARCHIVE_THEME as A } from './theme'
 
 function chapter(
@@ -45,14 +46,24 @@ export function buildNotebookFirstRun(ui: ArchiveUI, onStart: () => void): void 
 
   ui.label(592, 190, '在校园醒来之前', A.size.heading, ui.textColor, undefined, true)
   ui.label(592, 236, '首次冒险速查  /  你可以随时跳过', A.size.micro, ui.muted)
-  const rows = [
-    ['WASD', '移动角色'],
-    ['鼠标', '瞄准；按住左键连续攻击'],
-    ['Space', '释放当前角色技能'],
-    ['E / F', 'E 开宝箱或拾取；F 在楼梯口上下楼'],
-    ['Esc', '暂停游戏；暂停菜单可查看完整说明'],
-    ['死亡', '本局结束；金币、角色解锁与技能升级保留'],
-  ] as const
+  const mobile = isMobileLike()
+  const rows = mobile
+    ? ([
+        ['摇杆', '左侧摇杆移动角色'],
+        ['攻击键', '点按自动瞄准最近目标；按住拖动选方向'],
+        ['技能键', '释放角色技能；放置类按住拖动、松手释放'],
+        ['互动键', '开宝箱、拾取武器、上下楼、传送阵'],
+        ['右上暂停', '暂停游戏；暂停菜单可查看完整说明'],
+        ['死亡', '本局结束；金币、角色解锁与技能升级保留'],
+      ] as const)
+    : ([
+        ['WASD', '移动角色'],
+        ['鼠标', '瞄准；按住左键连续攻击'],
+        ['Space', '释放当前角色技能'],
+        ['E / F', 'E 开宝箱或拾取；F 在楼梯口上下楼'],
+        ['Esc', '暂停游戏；暂停菜单可查看完整说明'],
+        ['死亡', '本局结束；金币、角色解锁与技能升级保留'],
+      ] as const)
   rows.forEach(([key, description], index) => {
     const y = 292 + index * 61
     ui.panel(592, y - 9, 140, 43, 0.7)
@@ -66,7 +77,9 @@ export function buildNotebookFirstRun(ui: ArchiveUI, onStart: () => void): void 
   ui.label(
     620,
     728,
-    '之后可从校园地图的「说明」再次查看完整键位；首次引导不会重复出现。',
+    mobile
+      ? '之后可从校园地图的「说明」再次查看完整操作；首次引导不会重复出现。'
+      : '之后可从校园地图的「说明」再次查看完整键位；首次引导不会重复出现。',
     A.size.micro,
     ui.muted,
     790,
@@ -112,10 +125,12 @@ export function buildNotebookHelp(ui: ArchiveUI): void {
   ui.label(290, 430, '冒险者手册', A.size.heading, ui.textColor, undefined, true).setOrigin(0.5)
   ui.label(132, 668, '熟悉操作，观察预警。\n按自己的节奏探索校园。', A.size.small, ui.muted, 320)
   let tab = 0
+  const mobile = isMobileLike()
+  const sections = helpSectionsFor(mobile)
   const start = ui.root.list.length
   const render = (): void => {
     ui.root.list.slice(start).forEach((o) => o.destroy())
-    HELP_SECTIONS.forEach((section, index) => {
+    sections.forEach((section, index) => {
       const hit = ui.button(
         290,
         514 + index * 78,
@@ -132,12 +147,16 @@ export function buildNotebookHelp(ui: ArchiveUI): void {
         hit.on('pointerout', () => hit.setStrokeStyle(2, A.cyan))
       }
     })
-    const section = HELP_SECTIONS[tab]!
+    const section = sections[tab]!
     ui.label(592, 190, section.title, A.size.heading, ui.textColor, undefined, true)
     ui.label(
       592,
       236,
-      tab === 0 ? '键位速查  /  鼠标与键盘' : '战斗指南  /  成长与结算',
+      tab === 0
+        ? mobile
+          ? '触屏操作  /  校园冒险'
+          : '键位速查  /  鼠标与键盘'
+        : '战斗指南  /  成长与结算',
       A.size.micro,
       ui.muted,
     )
@@ -148,7 +167,7 @@ export function buildNotebookHelp(ui: ArchiveUI): void {
       ui.label(760, y, description, A.size.small, ui.muted, 690)
       ui.rule(760, y + 45, 690)
     })
-    ui.label(592, 824, 'Esc 返回上一页', A.size.micro, ui.muted)
+    ui.label(592, 824, mobile ? '点击标签切换 · 右上角关闭' : 'Esc 返回上一页', A.size.micro, ui.muted)
   }
   render()
 }
@@ -332,7 +351,15 @@ export function buildNotebookRunSetup(
     seedBox.setStrokeStyle(2, draft !== null ? A.cyan : A.brass, 0.85)
     seedHint
       .setColor(draft !== null ? A.energy : A.muted)
-      .setText(draft !== null ? '输入数字 · Enter 确认 · Esc 取消' : '点击数字框可指定种子')
+      .setText(
+        isMobileLike()
+          ? draft !== null
+            ? '输入数字 · 收起键盘确认'
+            : '点击数字框输入种子'
+          : draft !== null
+            ? '输入数字 · Enter 确认 · Esc 取消'
+            : '点击数字框可指定种子',
+      )
   }
   refreshSeed(seed.value, seed.draft)
   return { refreshSeed }
@@ -420,7 +447,13 @@ export function buildNotebookPause(
     ui.button(300, 314 + index * 104, 330, 68, title, () => onAction(index), index === 0),
   )
   ui.label(135, 226, '让冒险，稍作停留。', A.size.body, A.paper, undefined, true)
-  ui.label(635, 800, '↑ ↓ 选择 · Enter 确认 · Esc 继续当前冒险', A.size.small, A.muted)
+  ui.label(
+    635,
+    800,
+    isMobileLike() ? '点击按钮选择 · 右上角暂停键继续' : '↑ ↓ 选择 · Enter 确认 · Esc 继续当前冒险',
+    A.size.small,
+    A.muted,
+  )
   ui.panel(592, 220, 854, 546, 0.86)
   ui.label(635, 252, '本局档案', A.size.heading, A.paper, undefined, true)
   if (snapshot) {

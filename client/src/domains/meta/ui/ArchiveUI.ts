@@ -2,6 +2,8 @@ import Phaser from 'phaser'
 import { ARCHIVE_ART, EDITORIAL_ART as E, findAsset } from '@/core/assetManifest'
 import { textureKeyFor } from '@/core/assets'
 import type { OverlaySink } from './overlayFrame'
+import { uiViewport } from './overlayLayer'
+import { isMobileLike } from '@/core/mobileShell'
 import { ARCHIVE_THEME as A, THEME } from './theme'
 
 /** Live editorial UI: artwork is decoration; labels, values and hit areas stay dynamic. */
@@ -20,7 +22,7 @@ export class ArchiveUI {
     closeLabel = '返回校园',
     readonly variant: 'notebook' | 'codex' = 'notebook',
   ) {
-    const W = scene.scale.width, H = scene.scale.height
+    const { width: W, height: H } = uiViewport(scene)
     sink.track(scene.add.rectangle(W / 2, H / 2, W, H, A.page).setInteractive())
     const scale = Math.min(W / this.width, H / this.height)
     this.root = scene.add.container((W - this.width * scale) / 2, (H - this.height * scale) / 2).setScale(scale)
@@ -223,8 +225,10 @@ export class ArchiveUI {
     const moving = this.add(this.scene.add.graphics({ x, y }))
     moving.lineStyle(1, A.cobalt, .25)
     for (let i = 0; i < 8; i++) moving.beginPath().arc(0, 0, r + 12, i * Math.PI / 4, i * Math.PI / 4 + .35).strokePath()
-    const tween = this.scene.tweens.add({ targets: moving, angle: 360, duration: 100000, repeat: -1 })
-    moving.once('destroy', () => tween.remove())
+    if (!isMobileLike()) {
+      const tween = this.scene.tweens.add({ targets: moving, angle: 360, duration: 100000, repeat: -1 })
+      moving.once('destroy', () => tween.remove())
+    }
     this.label(x + r + 14, y - 15, '02', 12, A.muted)
     this.label(x - r - 20, y + 12, '01', 12, A.muted)
   }

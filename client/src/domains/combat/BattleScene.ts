@@ -120,6 +120,21 @@ import {
   parseBossRushConfig,
   type BossRushConfig,
 } from './BossRushRun'
+import { TouchControls } from './TouchControls'
+import {
+  coneAimTarget,
+  coneOutline,
+  DEFAULT_MOBILE_AIM,
+  nearestAimTarget,
+  type AimPoint,
+  type AimTarget,
+  type MobileAimConfig,
+} from './mobileAim'
+import {
+  readInputModePreference,
+  readInputSignals,
+  resolveInputMode,
+} from '@/core/input/deviceMode'
 
 /**
  * 「够得着」的距离门槛（世界像素）。**量的是到目标矩形的最短距离**，贴着它才是 0。
@@ -226,12 +241,23 @@ export class BattleScene extends Phaser.Scene {
   private sessionStarted = false
   private rewardPanel!: RewardPanel
   private cursor!: GameCursor
+  /** 触摸模式 HUD；桌面为 null。 */
+  private touchControls: TouchControls | null = null
+  private weaponChoiceMode: 'loot' | 'shop' | null = null
+  private touchAimGfx: Phaser.GameObjects.Graphics | null = null
+  private touchMove: { x: number; y: number } = { x: 0, y: 0 }
+  private touchSkillAim: { x: number; y: number } | null = null
+  /** 攻击键按住时不要被摇杆方向覆盖瞄准。 */
+  private touchAttackHeld = false
   private stageConfig!: StageCollisionConfig
   private cfg!: CombatConfig
   private bundle!: ConfigBundle
   private rewardDefs!: RewardDef[]
   private statusHud!: StatusHud
   private notice!: Phaser.GameObjects.Text
+  private skillBanner!: Phaser.GameObjects.Text
+  /** `performance.now()` 时间点；技能开启提示的淡出终点。 */
+  private skillBannerUntil = 0
   private deathNotice!: Phaser.GameObjects.Text
   private runCoinHud!: Phaser.GameObjects.Container
   private runCoinText!: Phaser.GameObjects.Text
@@ -739,6 +765,7 @@ export class BattleScene extends Phaser.Scene {
       this.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>talentHud.destroy())
       this.makeHud()
       this.cursor = new GameCursor(this)
+      this.setupTouchControls()
       // 换层键（上 / 下都用它，按下去往哪边走看脚下踩着哪个方框）。
       // **和拾取的 `E`、暂停的 `ESC` 错开**，别让人捡东西时误按。
       this.passKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.F)
@@ -794,7 +821,9 @@ export class BattleScene extends Phaser.Scene {
               return
             }
             this.notice.setText(
-              '天赋已生效 · 三个宝箱已出现（E 开）· 门口传送阵按 F 进随机商店',
+              this.touchControls
+                ? '天赋已生效 · 三个宝箱已出现（点互动键开）· 门口传送阵点互动键进随机商店'
+                : '天赋已生效 · 三个宝箱已出现（E 开）· 门口传送阵按 F 进随机商店',
             )
             this.refreshBossRushHud()
           }
@@ -813,7 +842,12 @@ export class BattleScene extends Phaser.Scene {
         if (this.zone === 'finale') return
         if (this.layer >= this.floors) {
           this.refreshFinalGate()
-          this.notice.setText(label + '最终传送阵已开启 · 走进阵里按 F 进入最终战')
+          this.notice.setText(
+            label +
+              (this.touchControls
+                ? '最终传送阵已开启 · 走进阵里点互动键进入最终战'
+                : '最终传送阵已开启 · 走进阵里按 F 进入最终战'),
+          )
           return
         }
         this.showFloorExit(bonus)
@@ -1171,7 +1205,12 @@ export class BattleScene extends Phaser.Scene {
       manaCost: number
     },
   ): string[] {
-    if (kind === 'chess') return [`每颗 ${rank.pageDamage} 伤害 · 4颗棋子`, 'Space 布棋 · 左键落子', '延迟1.5秒 · 大范围十字爆炸']
+    if (kind === 'chess')
+      return [
+        `每颗 ${rank.pageDamage} 伤害 · 4颗棋子`,
+        this.touchControls ? '点技能键布棋 · 拖动选落点' : 'Space 布棋 · 左键落子',
+        '延迟1.5秒 · 大范围十字爆炸',
+      ]
     if (kind === 'haste') {
       return [
         `冷却 ${rank.cooldownMs / 1000}s`,
@@ -1189,7 +1228,7 @@ export class BattleScene extends Phaser.Scene {
     }
     if (kind === 'performance') {
       return [
-        '无冷却 · 魔力耗尽或再按 Space 停止',
+        this.touchControls ? '无冷却 · 魔力耗尽或再点技能键停止' : '无冷却 · 魔力耗尽或再按 Space 停止',
         `节拍 ${rank.beatPeriodMs}ms · 命中窗 ${rank.beatHitWindowMs}ms`,
         `红歌 ${rank.redDamage} 伤害 / max${rank.maxStacks}层`,
         `蓝歌护盾 ${rank.blueShieldRestore} · 每首 ${rank.manaCost} 魔力`,
@@ -1280,6 +1319,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.driveGrab(delta)
     this.trackPlayerRoom()
+    this.updateTouchUi()
     // `F` 只管**换层**（楼梯间里那两个入口）—— 门是走过去就行的，没有"过门键"了。
     // 人活着、没暂停才认 —— 也别在切走标签页的时候吃按键。
     if (
@@ -1483,7 +1523,11 @@ export class BattleScene extends Phaser.Scene {
         this.syncRoomState()
         this.notice.setText(
           `${this.roomLabel(unit)} · 这间不用打 · ` +
-            (this.lootedRooms.has(unit.order) ? '宝箱已开过' : '有宝箱（E 开）') +
+            (this.lootedRooms.has(unit.order)
+              ? '宝箱已开过'
+              : this.touchControls
+                ? '有宝箱（点互动键开）'
+                : '有宝箱（E 开）') +
             ' · 门一直开着',
         )
         return
@@ -1794,7 +1838,7 @@ export class BattleScene extends Phaser.Scene {
     // 而这一行正是玩家判断「现在能不能出去」的依据。（实测 2026-10-21 走一遍时看到。）
     this.notice.setText(
       unit.room.kind === 'elite'
-        ? `${this.roomLabel(unit)} · 清怪完成 · ★ 宝箱已出现（E 开）· 选择一项强化`
+        ? `${this.roomLabel(unit)} · 清怪完成 · ★ 宝箱已出现（${this.touchControls ? '点互动键开' : 'E 开'}）· 选择一项强化`
         : `${this.roomLabel(unit)} · 清怪完成 · 选择一项强化`,
     )
   }
@@ -2312,7 +2356,11 @@ export class BattleScene extends Phaser.Scene {
     this.bossRushPortal.show(portalAt.x, portalAt.y)
     this.bossRushPortal.setState(true, 0, '回首领房 · 走近按 F')
     this.syncRoomState()
-    this.notice.setText('BOSSRUSH 随机商店 · 靠近商品按 F 购买 · 门口传送阵按 F 回首领房')
+    this.notice.setText(
+      this.touchControls
+        ? 'BOSSRUSH 随机商店 · 靠近商品点互动键购买 · 门口传送阵点互动键回首领房'
+        : 'BOSSRUSH 随机商店 · 靠近商品按 F 购买 · 门口传送阵按 F 回首领房',
+    )
     this.refreshBossRushHud()
   }
 
@@ -2371,7 +2419,7 @@ export class BattleScene extends Phaser.Scene {
     this.notice.setText(
       `第 ${reward.floor}/${run.totalFloors} 层首领已击败 · 获得 ${reward.coins} 金币 · ` +
         `经验 +${reward.xpGained}（Lv.${reward.level}，天赋 +${reward.talentChoices}）· ` +
-        `${this.bossRushConfig?.chestCount ?? 3} 个宝箱已出现 · 门口传送阵按 F 进随机商店`,
+        `${this.bossRushConfig?.chestCount ?? 3} 个宝箱已出现 · 门口传送阵${this.touchControls ? '点互动键' : '按 F'}进随机商店`,
     )
     this.refreshBossRushHud()
   }
@@ -2402,9 +2450,13 @@ export class BattleScene extends Phaser.Scene {
     const phase = run.allDefeated
       ? '已通关'
       : this.bossRushInShop
-        ? '随机商店 · 门口按 F 回首领房'
+        ? this.touchControls
+          ? '随机商店 · 门口点互动键回首领房'
+          : '随机商店 · 门口按 F 回首领房'
         : this.bossRushWaitingForShop
-          ? '首领已击败 · 门口按 F 进商店'
+          ? this.touchControls
+            ? '首领已击败 · 门口点互动键进商店'
+            : '首领已击败 · 门口按 F 进商店'
           : this.activeRoom === null
             ? '从上方入口进首领房触发战斗'
             : '交战中'
@@ -2694,7 +2746,7 @@ export class BattleScene extends Phaser.Scene {
     this.notice.setText(
       (bonus ? '获得随机武器：' + bonus.name + ' · ' : '') +
         `第 ${this.layer} 层通关 · ${this.bossName(this.layer)}已击败 · ` +
-        `回楼梯间，走到暖黄方框上按 F 上到第 ${this.layer + 1} 层`,
+        `回楼梯间，走到暖黄方框上${this.touchControls ? '点互动键' : '按 F'}上到第 ${this.layer + 1} 层`,
     )
   }
   private finishRun(): void {
@@ -2796,11 +2848,28 @@ export class BattleScene extends Phaser.Scene {
     // ⚠️ 代价：`camera.viewWidth/viewHeight` 从「看得见多大一片」降级成「**目标**取景」——
     // 实际可视范围现在是 `画布 ÷ 整数缩放`，会随窗口大小变（1280×720 时是 1280×720 世界像素，
     // 比原来的 1344×832 小一圈）。想改取景大小就调那两个数，**别再改回小数缩放**。
-    const raw = Math.min(
-      this.scale.width / this.cfg.camera.viewWidth,
-      this.scale.height / this.cfg.camera.viewHeight,
+    // 移动端画布是物理像素（CSS 已按 1/dpr 缩回去），所以「设计取景」要按
+    // 物理画布换算：1688×780 的物理画布想看到 1344 宽的世界，zoom = 1.26。
+    // 判断依据不是 devicePixelRatio（桌面也可能是 2），而是画布比 CSS 视口大。
+    const renderScale = this.scale.width / Math.max(1, window.innerWidth)
+    const highDpi = renderScale > 1.05
+    const widthFit = this.scale.width / this.cfg.camera.viewWidth
+    const heightFit = this.scale.height / this.cfg.camera.viewHeight
+    const fit = highDpi ? Math.max(widthFit, heightFit) : Math.min(widthFit, heightFit)
+    // 视野不能大于当前区域的包围盒，否则相机会露出地图外的黑边。
+    // 这条只对高 DPI 移动端生效；PC 保持原来的 min 取景公式。
+    const raw = highDpi
+      ? Math.max(
+          fit,
+          this.scale.width / this.cfg.arena.width,
+          this.scale.height / this.cfg.arena.height,
+        )
+      : fit
+    cam.setZoom(
+      highDpi
+        ? Math.max(1, Math.ceil(raw * 100) / 100)
+        : Math.max(1, Math.round(raw)),
     )
-    cam.setZoom(Math.max(1, Math.round(raw)))
     // 世界边界 = 整层。`setBounds` 之后相机不会跟出地图外（露出黑边）。
     cam.setBounds(0, 0, this.cfg.arena.width, this.cfg.arena.height)
     cam.startFollow(
@@ -2848,6 +2917,20 @@ export class BattleScene extends Phaser.Scene {
         camera.height * camera.originY * (1 - 1 / camera.zoom) +
           (148 * uiScale) / camera.zoom,
       )
+    const bannerLeft = this.skillBannerUntil - performance.now()
+    if (bannerLeft > 0) {
+      this.skillBanner
+        .setVisible(true)
+        .setAlpha(Math.min(1, bannerLeft / 320))
+        .setScale(uiScale / camera.zoom)
+        .setPosition(
+          camera.width / 2,
+          camera.height * camera.originY * (1 - 1 / camera.zoom) +
+            (176 * uiScale) / camera.zoom,
+        )
+    } else {
+      this.skillBanner.setVisible(false)
+    }
     this.deathNotice.setScale(Math.min(1, (camera.width - 32) / 320) / camera.zoom)
   }
 
@@ -2961,6 +3044,22 @@ export class BattleScene extends Phaser.Scene {
       })
       .setScrollFactor(0)
       .setDepth(5001)
+    this.skillBanner = this.add
+      .text(0, 0, '', {
+        fontFamily: 'Microsoft YaHei, sans-serif',
+        fontSize: '20px',
+        color: '#ffe7a8',
+        backgroundColor: '#2a1c0bee',
+        stroke: '#140e05',
+        strokeThickness: 3,
+        align: 'center',
+        lineSpacing: 4,
+        padding: { x: 18, y: 9 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(5002)
+      .setVisible(false)
   }
   private updateHud(): void {
     const p = this.session.player
@@ -2987,6 +3086,297 @@ export class BattleScene extends Phaser.Scene {
     if (!skill || !this.meta) return undefined
     return `${skill.name} Lv.${skillLevelOf(this.store.profile, this.meta, characterId)}`
   }
+  /* ------------------------------------------------------------ 触摸操作 */
+
+  private mobileAimConfig(): MobileAimConfig {
+    return this.cfg.mobileAim ?? DEFAULT_MOBILE_AIM
+  }
+
+  private touchTargets(): AimTarget[] {
+    return this.session.enemies.targets().map((target) => ({
+      x: target.x, y: target.y, id: target.id, radius: target.radius,
+    }))
+  }
+
+  private touchBlocked(from: AimPoint, to: AimPoint): boolean {
+    return this.session.terrain.crossesSolid(from, to, 1)
+  }
+
+  private touchFallbackAim(): AimPoint {
+    const player = this.session.player
+    const move = this.touchMove
+    const length = Math.hypot(move.x, move.y)
+    const range = this.mobileAimConfig().range
+    if (length > 0.05)
+      return { x: player.x + (move.x / length) * range, y: player.feetY + (move.y / length) * range }
+    const angle = player.angle
+    return { x: player.x + Math.cos(angle) * range, y: player.feetY + Math.sin(angle) * range }
+  }
+
+  private touchNearestAim(): AimPoint {
+    const player = this.session.player
+    const origin = { x: player.x, y: player.feetY }
+    const target = nearestAimTarget(origin, this.touchTargets(), this.mobileAimConfig().range,
+      (from, to) => this.touchBlocked(from, to))
+    return target ?? this.touchFallbackAim()
+  }
+
+  private touchConeAim(direction: { x: number; y: number }): AimPoint {
+    const player = this.session.player
+    const origin = { x: player.x, y: player.feetY }
+    const config = this.mobileAimConfig()
+    const target = coneAimTarget(origin, direction, this.touchTargets(), config,
+      (from, to) => this.touchBlocked(from, to))
+    if (target) return { x: target.x, y: target.y }
+    const length = Math.hypot(direction.x, direction.y) || 1
+    return { x: origin.x + (direction.x / length) * config.range,
+      y: origin.y + (direction.y / length) * config.range }
+  }
+
+  private setTouchAim(aim: AimPoint): void {
+    this.session.setTouchAim(aim)
+  }
+
+  private drawTouchAim(direction: { x: number; y: number }, aim: AimPoint): void {
+    const gfx = this.touchAimGfx
+    if (!gfx) return
+    const player = this.session.player
+    const origin = { x: player.x, y: player.feetY }
+    const points = coneOutline(origin, direction, this.mobileAimConfig(), 24)
+    gfx.clear().fillStyle(0xffd58a, 0.1).beginPath().moveTo(points[0]!.x, points[0]!.y)
+    for (const point of points.slice(1)) gfx.lineTo(point.x, point.y)
+    gfx.closePath().fillPath().lineStyle(2, 0xffdf9f, 0.7).strokePoints(points, false)
+      .lineStyle(3, 0xfff4cb, 0.9).strokeCircle(aim.x, aim.y, 14)
+      .lineStyle(1, 0xfff4cb, 0.45).lineBetween(aim.x - 22, aim.y, aim.x + 22, aim.y)
+      .lineBetween(aim.x, aim.y - 22, aim.x, aim.y + 22)
+  }
+
+  private clearTouchAim(): void {
+    this.touchAimGfx?.clear()
+  }
+
+  private drawTouchPlacement(aim: AimPoint): void {
+    const gfx = this.touchAimGfx
+    if (!gfx) return
+    gfx.clear().lineStyle(3, 0x9ad4ff, 0.9).strokeCircle(aim.x, aim.y, 34)
+      .lineStyle(1, 0xd9f2ff, 0.55).strokeCircle(aim.x, aim.y, 52)
+      .lineBetween(aim.x - 46, aim.y, aim.x + 46, aim.y)
+      .lineBetween(aim.x, aim.y - 46, aim.x, aim.y + 46)
+  }
+
+  /** 技能成功开启：屏幕上方给一条两行提示，触摸技能键同时跳一下。 */
+  private tryActivateSkill(aim: { x: number; y: number }): boolean {
+    if (!this.session.activateSkill(aim)) return false
+    const kind = this.session.skillKind()
+    const detail =
+      kind === 'chess'
+        ? '按住技能拖动选择落点，松手落子'
+        : kind === 'summon'
+          ? '按住技能预览位置，松手召唤'
+          : kind === 'performance'
+            ? '攻击键 = 红歌 · 互动键 = 蓝歌'
+            : kind === 'dash'
+              ? '朝摇杆方向冲刺'
+              : '立即生效'
+    // 只在触屏模式提示；PC 的技能开启表现保持原样（只有技能本身生效）。
+    if (this.touchControls) {
+      this.skillBanner.setText(`技能开启 · ${this.session.skillName() ?? '技能'}
+${detail}`)
+      this.skillBannerUntil = performance.now() + 1400
+      this.skillBanner.setVisible(true).setAlpha(1)
+      this.touchControls.pulseSkill()
+    }
+    return true
+  }
+
+  private setupTouchControls(): void {
+    const mode = resolveInputMode(readInputModePreference(), readInputSignals())
+    if (mode !== 'touch') return
+    this.touchControls = new TouchControls({
+      onMove: (move) => {
+        this.touchMove = move ?? { x: 0, y: 0 }
+        this.session.player.setTouchMove(move)
+        // 没有锁敌、没有按住攻击、也不是落点预览时，面朝摇杆方向。
+        if (
+          !this.touchAttackHeld &&
+          !this.session.skillIsPlacing() &&
+          !this.session.isPerforming() &&
+          Math.hypot(this.touchMove.x, this.touchMove.y) > 0.05
+        ) {
+          this.setTouchAim(this.touchFallbackAim())
+        }
+      },
+      onAttackDown: () => this.touchAttackDown(),
+      onAttackDrag: (direction) => this.touchAttackDrag(direction),
+      onAttackUp: () => this.touchAttackUp(),
+      onSkillDown: () => this.touchSkillDown(),
+      onSkillDrag: (direction) => this.touchSkillDrag(direction),
+      onSkillUp: (cancelled) => this.touchSkillUp(cancelled),
+      onInteract: () => this.touchInteract(),
+      onWeaponSwitch: () => {
+        if (this.flow?.phase === 'playing' && !this.session.clock.paused) this.session.cycleWeapon()
+      },
+      onPause: () => this.togglePauseMenu(),
+      onQtePress: () => {
+        if (this.grabbing) this.session.enemies.grabPress()
+      },
+    })
+    // 暂停键在右上角（12 + 46 + 8），小地图从它下面开始，避免互相遮挡。
+    this.session.setTouchMode(true)
+    this.minimap.setMobileLayout(true)
+    this.minimap.setTopInset(66)
+    this.touchAimGfx = this.add.graphics().setDepth(4001)
+    // 先给一个合法的初始瞄准点，避免触摸模式下第一帧还在读 (0,0) 的鼠标指针。
+    this.setTouchAim(this.touchFallbackAim())
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.session.setTouchMode(false)
+      this.touchControls?.destroy()
+      this.touchControls = null
+      this.touchAimGfx?.destroy()
+      this.touchAimGfx = null
+    })
+  }
+
+  private updateTouchUi(): void {
+    if (!this.touchControls) return
+    const playable = this.flow?.phase === 'playing' && !this.session.clock.paused && !this.elevatorPanel.visible
+    this.touchControls.setGameplayVisible(playable)
+    this.touchControls.setQteMode(this.grabbing)
+    this.touchControls.setPlacingMode(this.session.skillIsPlacing())
+    // 演奏模式最后设置：它会覆盖技能键文案为“结束”，不能被 placing 的“技能”冲掉。
+    this.touchControls.setPerformanceMode(this.session.isPerforming())
+    if (playable) this.syncWeaponChoicePanel()
+    else {
+      this.weaponChoiceMode = null
+      this.touchControls.hideWeaponChoice()
+    }
+  }
+
+  /** 武器槽满时，移动端给两个可点的槽位按钮，替代键盘 1 / 2。 */
+  private syncWeaponChoicePanel(): void {
+    if (!this.touchControls) return
+    const mode = this.loot.replacementPending
+      ? 'loot'
+      : this.shopWorld.exchangePending
+        ? 'shop'
+        : null
+    if (mode === null) {
+      this.weaponChoiceMode = null
+      this.touchControls.hideWeaponChoice()
+      return
+    }
+    if (this.weaponChoiceMode === mode) return
+    this.weaponChoiceMode = mode
+    const slots = this.session.inventory.map((id, index) => ({
+      label: `槽 ${index + 1} · ${this.session.cfg.weapons.find((w) => w.id === id)?.name ?? id}`,
+    }))
+    const finish = (): void => {
+      this.weaponChoiceMode = null
+      this.touchControls?.hideWeaponChoice()
+    }
+    this.touchControls.showWeaponChoice(
+      slots,
+      (slot) => {
+        if (mode === 'loot') this.loot.chooseReplacement(slot)
+        else this.shopWorld.chooseReplacement(slot)
+        finish()
+      },
+      () => {
+        if (mode === 'loot') this.loot.cancelReplacement()
+        else this.shopWorld.cancelReplacement()
+        finish()
+      },
+    )
+  }
+
+  private touchAttackDown(): void {
+    if (this.session.isPerforming()) {
+      this.session.playPerformanceSong('red')
+      return
+    }
+    if (this.session.clock.paused || this.flow?.phase !== 'playing') return
+    this.touchAttackHeld = true
+    this.setTouchAim(this.touchNearestAim())
+    this.session.setTouchFiring(true)
+  }
+
+  private touchAttackDrag(direction: { x: number; y: number }): void {
+    if (this.session.isPerforming() || this.session.clock.paused) return
+    const aim = this.touchConeAim(direction)
+    this.setTouchAim(aim)
+    this.drawTouchAim(direction, aim)
+  }
+
+  private touchAttackUp(): void {
+    this.touchAttackHeld = false
+    this.session.setTouchFiring(false)
+    this.clearTouchAim()
+  }
+
+  private touchSkillDown(): void {
+    if (this.session.isPerforming()) {
+      this.session.stopPerformance()
+      return
+    }
+    if (this.session.clock.paused || this.flow?.phase !== 'playing') return
+    const kind = this.session.skillKind()
+    const aim = kind === 'dash' ? this.touchFallbackAim() : this.touchNearestAim()
+    this.touchSkillAim = aim
+    this.setTouchAim(aim)
+    // 小红果/召唤类技能：按住先显示落点，松手才真正放置。
+    if (kind === 'summon') {
+      this.drawTouchPlacement(aim)
+      return
+    }
+    if (!this.tryActivateSkill(aim)) return
+    if (this.session.skillIsPlacing()) this.drawTouchPlacement(aim)
+  }
+
+  private touchSkillDrag(direction: { x: number; y: number }): void {
+    if (!this.session.skillIsPlacing()) return
+    const aim = this.touchConeAim(direction)
+    this.touchSkillAim = aim
+    this.setTouchAim(aim)
+    this.drawTouchPlacement(aim)
+  }
+
+  private touchSkillUp(cancelled: boolean): void {
+    const aim = this.touchSkillAim ?? this.touchFallbackAim()
+    if (this.session.skillIsPlacing()) {
+      if (cancelled) this.session.activateSkill(aim)
+      else this.session.deployChessAt(aim)
+    } else if (!cancelled && this.session.skillKind() === 'summon') {
+      // 召唤类：按下时只预览，松手才提交。
+      this.tryActivateSkill(aim)
+    }
+    this.touchSkillAim = null
+    this.clearTouchAim()
+  }
+
+  private touchInteract(): void {
+    if (this.encounterCodex?.isOpen || this.grabbing) return
+    if (this.flow?.phase !== 'playing' || this.session.clock.paused) return
+    if (this.session.isPerforming()) {
+      this.session.playPerformanceSong('blue')
+      return
+    }
+    // 槽位已满时不再用互动键取消：改由屏幕上的槽位按钮选择替换/取消。
+    if (this.loot.replacementPending || this.shopWorld.exchangePending) return
+    if (this.shopWorld.interact()) return
+    if (this.shopWorld.tryPurchase()) return
+    const px = this.session.player.x
+    const py = this.session.player.y
+    if (this.mode === 'bossrush' && this.bossRushPortal.visible && this.bossRushPortal.near(px, py)) {
+      if (this.bossRushInShop) this.leaveBossRushShop()
+      else if (this.bossRushWaitingForShop) this.enterBossRushShop()
+      return
+    }
+    if (this.exitUp.visible && this.exitUp.near(px, py)) this.goUp()
+    else if (this.exitDown.visible && this.exitDown.near(px, py)) this.goDown()
+    else if (this.finalGate.visible && this.finalGate.near(px, py)) this.enterFinale()
+    else this.loot.interact()
+  }
+
   private bindKeys(): void {
     const k = this.input.keyboard
     // 重开只走结算界面的按钮；不再提供 R 快捷键。
@@ -3039,7 +3429,7 @@ export class BattleScene extends Phaser.Scene {
         }
         const pointer = this.input.activePointer
         const aim = this.cameras.main.getWorldPoint(pointer.x, pointer.y)
-        this.session.activateSkill({ x: aim.x, y: aim.y })
+        this.tryActivateSkill({ x: aim.x, y: aim.y })
       })
       k.on('keydown-UP', () => {
         if (this.encounterCodex?.isOpen) this.encounterCodex.handleMoveSelection(-1)

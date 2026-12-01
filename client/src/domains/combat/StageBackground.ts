@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import { CAMPAIGN_ART } from '@/core/assetManifest'
 import { COLORS } from '@/domains/procgen/presentation/floorplan'
 import { ROOM_KIND_LABELS } from '@/domains/procgen/model/types'
@@ -45,6 +46,7 @@ const DOOR_INSET = 3
  * their existing independent Graphics/state. No physics geometry is changed.
  */
 export class StageBackground {
+  private readonly mobile = isMobileLike()
   private readonly floor: Phaser.GameObjects.Graphics
   private readonly art: CampusMapArt
   private readonly doors: Phaser.GameObjects.Graphics
@@ -204,7 +206,7 @@ export class StageBackground {
     g.clear()
     // 呼吸：**只有封着的门在动**。它是「你被关在这儿」唯一会动的信号，
     // 而「哪扇门封着」这件事每打完一间就变一次 —— 静态色块容易被忽略。
-    const pulse = 0.55 + Math.sin(timeMs / 260) * 0.3
+    const pulse = this.mobile ? 0.78 : 0.55 + Math.sin(timeMs / 260) * 0.3
     for (const door of this.doorList) {
       const closed = this.sealed.has(door.ownerOrder)
       const done = this.cleared.has(this.ownerId(door.ownerOrder))

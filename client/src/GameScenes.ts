@@ -1,4 +1,5 @@
 import { CAMPAIGN_ART, findAsset, imageUrl } from '@/core/assetManifest'
+import { isMobileLike } from '@/core/mobileShell'
 import { hideLoading, setLoadingProgress, showLoading } from '@/core/loadingOverlay'
 import Phaser from 'phaser'
 
@@ -31,18 +32,20 @@ export class MainMenuScene extends Phaser.Scene {
     this.background.texture.setFilter(Phaser.Textures.FilterMode.LINEAR)
 
     // 原画已包含标题、菜单和开始按钮，不再叠加旧标题与提示文字。
+    const startButton = this.add.zone(325, 430, 290, 96).setInteractive({ useHandCursor: true })
+    const cassetteButton = this.add.zone(324, 722, 100, 54).setInteractive({ useHandCursor: true })
+    // 移动端用静止黄框（不呼吸），PC 保留原呼吸圈。
+    const mobile = isMobileLike()
     const startGlow = this.add
       .circle(232, 430, 34, 0xffd58a, 0)
       .setStrokeStyle(2, 0xffdf9f, 0.8)
-      .setAlpha(0.25)
-    const startButton = this.add.zone(325, 430, 290, 96).setInteractive({ useHandCursor: true })
-    const cassetteButton = this.add.zone(324, 722, 100, 54).setInteractive({ useHandCursor: true })
+      .setAlpha(mobile ? 0.5 : 0.25)
     this.controls = this.add.container(0, 0, [startGlow, startButton, cassetteButton])
-
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.tweens.add({
         targets: startGlow,
-        alpha: { from: 0.15, to: 0.65 },
+        // 移动端用较窄的亮度范围呼吸；PC 保持原范围。
+        alpha: mobile ? { from: 0.32, to: 0.62 } : { from: 0.15, to: 0.65 },
         duration: 1400,
         yoyo: true,
         repeat: -1,
