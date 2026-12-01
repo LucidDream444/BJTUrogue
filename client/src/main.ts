@@ -6,9 +6,11 @@ import { BattleScene } from '@/domains/combat/BattleScene'
 import { MainMenuScene as MetaMenuScene } from '@/domains/meta/scenes/MainMenuScene'
 import { installMobileCanvasScale, installMobileShell, mobileRenderSize } from '@/core/mobileShell'
 
-// 移动端用 NONE 模式自己管尺寸：内部 = 视口 × DPR，CSS = 视口。
-// RESIZE 模式会在每帧把画布改回父容器尺寸，无法做高 DPI（见 mobileShell.ts）。
+// 移动端用 NONE 模式自己管物理像素；PC 端固定 1600×900 逻辑画布，窗口变化只做 FIT 缩放。
 const mobileSize = mobileRenderSize()
+/** 游戏逻辑画布固定为 1600×900；外层窗口变化时只做等比缩放和留边。 */
+const GAME_WIDTH = 1600
+const GAME_HEIGHT = 900
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game-root',
@@ -18,10 +20,10 @@ const game = new Phaser.Game({
   scale: mobileSize
     ? { mode: Phaser.Scale.NONE, width: mobileSize.width, height: mobileSize.height }
     : {
-        mode: Phaser.Scale.RESIZE,
+        mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
-        width: '100%',
-        height: '100%',
+        width: GAME_WIDTH,
+        height: GAME_HEIGHT,
       },
   physics: {
     default: 'arcade',

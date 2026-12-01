@@ -22,7 +22,6 @@ import { CombatSession } from '@/domains/combat/CombatSession'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
 import { StatusHud } from '@/domains/combat/StatusHud'
-import { combatUiScale } from '@/domains/combat/bottomHudLayout'
 import { GameCursor } from '@/domains/combat/GameCursor'
 import { campusKey } from '@/domains/combat/uiSkin'
 import { StageBackground } from './StageBackground'
@@ -135,6 +134,7 @@ import {
   readInputSignals,
   resolveInputMode,
 } from '@/core/input/deviceMode'
+import { isMobileLike } from '@/core/mobileShell'
 
 /**
  * 「够得着」的距离门槛（世界像素）。**量的是到目标矩形的最短距离**，贴着它才是 0。
@@ -2762,8 +2762,8 @@ export class BattleScene extends Phaser.Scene {
     this.endRun('cleared')
     this.notice.setText(
       this.mode === 'bossrush'
-        ? '奶龙已击败 · BOSSRUSH 通关'
-        : '奶龙已击败 · 本局通关',
+        ? `奶龙已击败 · BOSSRUSH 通关${this.touchControls ? '' : ' · 按 R 开始新一局'}`
+        : `奶龙已击败 · 本局通关${this.touchControls ? '' : ' · 按 R 开始新一局'}`,
     )
   }
 
@@ -2850,9 +2850,9 @@ export class BattleScene extends Phaser.Scene {
     // 比原来的 1344×832 小一圈）。想改取景大小就调那两个数，**别再改回小数缩放**。
     // 移动端画布是物理像素（CSS 已按 1/dpr 缩回去），所以「设计取景」要按
     // 物理画布换算：1688×780 的物理画布想看到 1344 宽的世界，zoom = 1.26。
-    // 判断依据不是 devicePixelRatio（桌面也可能是 2），而是画布比 CSS 视口大。
-    const renderScale = this.scale.width / Math.max(1, window.innerWidth)
-    const highDpi = renderScale > 1.05
+    // 不能再用「画布比 CSS 视口大」判断：PC 新布局是固定 1600×900 的 FIT 画布，
+    // 这个比值在普通窗口也会 >1。直接用移动端能力判断。
+    const highDpi = isMobileLike()
     const widthFit = this.scale.width / this.cfg.camera.viewWidth
     const heightFit = this.scale.height / this.cfg.camera.viewHeight
     const fit = highDpi ? Math.max(widthFit, heightFit) : Math.min(widthFit, heightFit)
@@ -2908,14 +2908,12 @@ export class BattleScene extends Phaser.Scene {
       this.session.player.y,
       this.session.player.angle,
     )
-    const uiScale = combatUiScale(camera.width, camera.height)
+    const uiScale = Math.min(1, Math.max(0.3, (camera.width - 36) / 450))
     this.notice
       .setScale(uiScale / camera.zoom)
       .setPosition(
-        camera.width * camera.originX * (1 - 1 / camera.zoom) +
-          (18 * uiScale) / camera.zoom,
-        camera.height * camera.originY * (1 - 1 / camera.zoom) +
-          (148 * uiScale) / camera.zoom,
+        camera.width * camera.originX * (1 - 1 / camera.zoom) + 18 / camera.zoom,
+        camera.height * camera.originY * (1 - 1 / camera.zoom) + (16 + 132 * uiScale) / camera.zoom,
       )
     const bannerLeft = this.skillBannerUntil - performance.now()
     if (bannerLeft > 0) {
@@ -3547,7 +3545,10 @@ ${detail}`)
     this.session.enemies.despawnAll()
     this.session.bus.emit('run_result_ready', snapshot)
     if (!this.settlementAdapter) {
-      this.deathNotice.setText(outcome === 'cleared' ? '奶龙已击败 · 本局通关' : '本局已结束')
+      this.deathNotice.setText(
+        (outcome === 'cleared' ? '奶龙已击败 · 本局通关' : '本局已结束') +
+          (this.touchControls ? '' : ' · 按 R 重开'),
+      )
         .setPosition(this.cameras.main.width / 2, this.cameras.main.height / 2).setVisible(true)
     }
   }

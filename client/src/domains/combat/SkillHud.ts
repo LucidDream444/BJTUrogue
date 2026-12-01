@@ -106,8 +106,7 @@ export class SkillHud {
     const pointer = this.scene.input.activePointer
     const centerX = layout.skill.x + layout.skill.width / 2
     const centerY = layout.skill.y + layout.skill.height / 2
-    // 提示层保证至少 82% 的设计字号，避免 640×360 下缩成不可读的小字。
-    this.tooltip.setScale(Math.max(layout.skill.scale, 0.82) / layout.skill.scale)
+    this.tooltip.setScale(1)
     this.tooltip.setVisible(
       Math.hypot(pointer.x - centerX, pointer.y - centerY) <= layout.skill.width / 2,
     )
