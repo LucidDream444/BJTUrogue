@@ -22,7 +22,6 @@ import { CombatSession } from '@/domains/combat/CombatSession'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
 import { StatusHud } from '@/domains/combat/StatusHud'
-import { combatUiScale } from '@/domains/combat/bottomHudLayout'
 import { GameCursor } from '@/domains/combat/GameCursor'
 import { campusKey } from '@/domains/combat/uiSkin'
 import { StageBackground } from './StageBackground'
@@ -2839,14 +2838,12 @@ export class BattleScene extends Phaser.Scene {
       this.session.player.y,
       this.session.player.angle,
     )
-    const uiScale = combatUiScale(camera.width, camera.height)
+    const uiScale = Math.min(1, Math.max(0.3, (camera.width - 36) / 450))
     this.notice
       .setScale(uiScale / camera.zoom)
       .setPosition(
-        camera.width * camera.originX * (1 - 1 / camera.zoom) +
-          (18 * uiScale) / camera.zoom,
-        camera.height * camera.originY * (1 - 1 / camera.zoom) +
-          (148 * uiScale) / camera.zoom,
+        camera.width * camera.originX * (1 - 1 / camera.zoom) + 18 / camera.zoom,
+        camera.height * camera.originY * (1 - 1 / camera.zoom) + (16 + 132 * uiScale) / camera.zoom,
       )
     this.deathNotice.setScale(Math.min(1, (camera.width - 32) / 320) / camera.zoom)
   }

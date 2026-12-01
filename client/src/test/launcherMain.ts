@@ -17,6 +17,10 @@
 import Phaser from 'phaser'
 import { registerArenaScenes } from './ArenaMenu'
 
+/** 与正式入口保持一致：测试场逻辑画布固定为 1600×900。 */
+const GAME_WIDTH = 1600
+const GAME_HEIGHT = 900
+
 function boot(): void {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -26,10 +30,10 @@ function boot(): void {
     // 两只物理上只差 0.4px 的怪会画在同一个像素上 —— 于是「分离力有没有生效」
     // 在画面上看不出来。测试场不在乎糊，在乎**白方块画在真实的物理位置上**。
     scale: {
-      mode: Phaser.Scale.RESIZE,
+      mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: '100%',
-      height: '100%',
+      width: GAME_WIDTH,
+      height: GAME_HEIGHT,
     },
     physics: {
       default: 'arcade',
