@@ -33,7 +33,7 @@
 import Phaser from 'phaser'
 import type { ProfileStore } from '../profile/ProfileStore'
 import type { DisplayMode } from '../profile/types'
-import { OverlayLayer } from '../ui/overlayLayer'
+import { OverlayLayer, uiViewport } from '../ui/overlayLayer'
 import type { OverlaySink } from '../ui/overlayFrame'
 import { ArchiveUI } from '../ui/ArchiveUI'
 import {
@@ -287,12 +287,13 @@ export class PauseOverlay {
         true,
       )
 
+    const view = uiViewport(this.scene)
     this.saveBanner = new SaveStatusBanner(
       this.scene,
       this.store,
-      this.scene.scale.width / 2,
+      view.width / 2,
       44,
-      this.scene.scale.width,
+      view.width,
     )
     this.parts.push(this.saveBanner.root)
     this.layer?.attach(this.parts)

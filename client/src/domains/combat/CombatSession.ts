@@ -81,6 +81,10 @@ export class CombatSession {
   private previousFeet!: { x: number; y: number }
   private readonly playerCollider: Phaser.Physics.Arcade.Collider
   private readonly aim = new Phaser.Math.Vector2()
+  /** 触摸模式下的瞄准点；null = 继续用鼠标。 */
+  private touchAim: { x: number; y: number } | null = null
+  /** 触摸模式：屏幕空白处不再当鼠标射击/施法。 */
+  private touchMode = false
   readonly inventory: WeaponId[] = ['pencil']
   private readonly pendingWeaponIds: WeaponId[] = []
   /** 随机武器（宝箱、商店换货）的流。**从本局种子派生**，报出种子就能复现。 */
@@ -422,6 +426,8 @@ export class CombatSession {
       if (pointer.leftButtonDown()) this.enemies.grabPress()
       return
     }
+    // 触摸端所有战斗输入都走屏幕按钮；空白处点击/拖动不应开枪或施法。
+    if (this.touchMode) return
     if (this.clock.paused || this.clock.frozen || !this.player.model.alive || this.bossMovementLocked()) return
     if (pointer.button === 0 && this.skill?.chess?.ultimate) {
       const aim = this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y)
@@ -438,6 +444,7 @@ export class CombatSession {
     this.weapons.firing = true
   }
   private onUp(pointer: Phaser.Input.Pointer): void {
+    if (this.touchMode) return
     if (pointer.leftButtonDown()) return
     this.weapons.stopFiring()
   }
@@ -446,6 +453,42 @@ export class CombatSession {
     if (document.hidden) this.pause('hidden')
     else this.resume('hidden')
   }
+  /** BattleScene 创建触摸 HUD 时打开；关闭后恢复原键鼠路径。 */
+  setTouchMode(enabled: boolean): void {
+    this.touchMode = enabled
+    if (enabled) this.weapons.stopFiring()
+  }
+
+  /** 触摸摇杆/瞄准：设置后用这份 aim，不再读鼠标。 */
+  setTouchAim(aim: { x: number; y: number } | null): void {
+    this.touchAim = aim === null ? null : { x: aim.x, y: aim.y }
+  }
+
+  /** 触摸攻击键按住/松开。 */
+  setTouchFiring(firing: boolean): void {
+    if (firing) this.weapons.firing = true
+    else this.weapons.stopFiring()
+  }
+
+  /** 当前技能种类与放置状态，供触摸 HUD 决定按钮形态。 */
+  skillName(): string | null {
+    return this.skill?.name ?? null
+  }
+
+  skillKind(): CharacterSkillConfig['kind'] | null {
+    return this.skill?.kind ?? null
+  }
+
+  skillIsPlacing(): boolean {
+    return this.skill?.chess?.ultimate === true
+  }
+
+  /** 奕川棋子触摸落点；只在放置状态生效。 */
+  deployChessAt(aim: { x: number; y: number }): boolean {
+    if (!this.skill?.chess?.ultimate) return false
+    return this.skill.chess.deploy(aim, this.clock.nowMs)
+  }
+
   private beforePhysics(_time: number, delta: number): void {
     if (!this.clock.paused) this.checkWater()
     const before = this.clock.nowMs
@@ -456,8 +499,11 @@ export class CombatSession {
       return
     }
     this.scene.physics.world.resume()
-    const pointer = this.scene.input.activePointer
-    this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y, this.aim)
+    if (this.touchAim !== null) this.aim.set(this.touchAim.x, this.touchAim.y)
+    else {
+      const pointer = this.scene.input.activePointer
+      this.scene.cameras.main.getWorldPoint(pointer.x, pointer.y, this.aim)
+    }
     const fields = [...this.vortices.values()]
     const movementLocked = this.bossMovementLocked()
     const pull = movementLocked ? { x: 0, y: 0 } :

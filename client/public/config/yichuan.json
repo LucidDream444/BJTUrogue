@@ -6,7 +6,8 @@
     "extent": 216,
     "halfWidth": 72,
     "damage": 110,
-    "effectMs": 700
+    "effectMs": 700,
+    "mobileEffectMs": 450
   },
   "weapon": {
     "id": "go_stone",

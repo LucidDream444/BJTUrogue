@@ -233,9 +233,14 @@ export class Minimap {
    * 面板没变、点也没报错，只是对不上。所以两者**只在 `redraw()` 里一起更新**。
    */
   private view = { ox: 0, oy: 0, scale: 1 }
+  /** 小地图在屏幕上的整体缩放（移动端缩小，不改变内部绘制坐标）。 */
+  private panelScale = 1
+  private mobileLayout = false
+  /** 触屏模式：暂停键占住右上角，小地图要整体下移（单位 CSS px）。 */
+  private topInsetCss: number | null = null
 
   constructor(
-    scene: Phaser.Scene,
+    private readonly scene: Phaser.Scene,
     map: DungeonMap,
     cfg: RoomsConfig,
     floor = 1,
@@ -700,13 +705,38 @@ export class Minimap {
    * 看起来就是「根本没有小地图」，而且不报任何错。
    * 写 `camera.originX/Y` 而不是 0.5，换画布尺寸、换 `fitCamera()` 的取景都不会再错。
    */
+  /** 触屏模式才缩小面板、下移位置；PC 保持原来的 1:1 面板。 */
+  setMobileLayout(mobile: boolean): void {
+    this.mobileLayout = mobile
+  }
+
+  /** 暂停键在右上角时调用；传 CSS px，内部换算成 Phaser 画布像素。 */
+  setTopInset(cssPx: number | null): void {
+    this.topInsetCss = cssPx
+  }
+
+  private topInset(): number {
+    if (this.topInsetCss === null) return PANEL.inset
+    // 高 DPI 下 Phaser 画布比 CSS 视口大（如 1688 / 844 = 2），HUD 留白也得跟着放大。
+    return this.topInsetCss * (this.scene.scale.width / Math.max(1, window.innerWidth))
+  }
+
   layout(camera: Phaser.Cameras.Scene2D.Camera): void {
     const z = camera.zoom
+    const inset = this.topInset()
+    // 触屏小屏上整块小地图按可用宽高缩小；内部绘制坐标不变，只缩小容器。
+    // PC 不缩（否则 1280 宽也会被 0.96 误伤）。
+    const fit = this.mobileLayout
+      ? Math.min(1, (camera.width * 0.3) / PANEL.width, (camera.height * 0.4) / PANEL.height)
+      : 1
+    this.panelScale = fit
+    const width = PANEL.width * fit
     this.root
-      .setScale(1 / z)
+      .setScale(fit / z)
       .setPosition(
-        camera.width * camera.originX * (1 - 1 / z) + (camera.width - PANEL.inset - PANEL.width) / z,
-        camera.height * camera.originY * (1 - 1 / z) + PANEL.inset / z,
+        camera.width * camera.originX * (1 - 1 / z) +
+          (camera.width - PANEL.inset - width) / z,
+        camera.height * camera.originY * (1 - 1 / z) + inset / z,
       )
   }
 
@@ -718,13 +748,14 @@ export class Minimap {
    */
   belowPanel(camera: Phaser.Cameras.Scene2D.Camera, gap = 8): { x: number; y: number } {
     const z = camera.zoom
+    const inset = this.topInset()
     return {
       x:
         camera.width * camera.originX * (1 - 1 / z) +
-        (camera.width - PANEL.inset - PANEL.width) / z,
+        (camera.width - PANEL.inset - PANEL.width * this.panelScale) / z,
       y:
         camera.height * camera.originY * (1 - 1 / z) +
-        (PANEL.inset + PANEL.height + gap) / z,
+        (inset + PANEL.height * this.panelScale + gap) / z,
     }
   }
 

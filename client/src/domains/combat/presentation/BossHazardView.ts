@@ -1,8 +1,10 @@
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import type { BossHazards, BossHazardSnapshot } from '../BossHazards'
 
 /** 单个 Graphics 绘制所有地面技能；没有粒子、贴图、物理体或独立计时器。 */
 export class BossHazardView {
+  private readonly mobile = isMobileLike()
   /** 供宿主挂共享光照遮罩；绘制面本身仍是私有的使用方式。 */
   readonly graphics: Phaser.GameObjects.Graphics
   private destroyed = false
@@ -24,7 +26,7 @@ export class BossHazardView {
     for (const field of this.hazards.snapshot) {
       if (nowMs >= field.expiresMs) continue
       const warning = nowMs < field.activatesMs
-      const pulse = 0.65 + Math.sin(nowMs / 100) * 0.25
+      const pulse = this.mobile ? 0.78 : 0.65 + Math.sin(nowMs / 100) * 0.25
       if (field.kind === 'line') {
         g.lineStyle(field.width + 6, warning ? 0xffd789 : 0x7136d5, warning ? 0.14 : 0.35)
         g.lineBetween(field.x1, field.y1, field.x2, field.y2)
@@ -58,7 +60,7 @@ export class BossHazardView {
         for (let row = -1; row <= 1; row++) {
           const y = field.y + row * field.radius * 0.36
           const half = field.radius * (row === 0 ? 0.65 : 0.5)
-          const drift = Math.sin(nowMs / 350 + row) * field.radius * 0.06
+          const drift = this.mobile ? 0 : Math.sin(nowMs / 350 + row) * field.radius * 0.06
           g.beginPath()
           g.moveTo(field.x - half, y)
           g.lineTo(field.x - half / 3, y + drift)

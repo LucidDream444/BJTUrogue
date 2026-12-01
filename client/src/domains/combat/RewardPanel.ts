@@ -1,9 +1,12 @@
 import type { CombatSession } from './CombatSession'
 import { talentIcon } from './TalentIcons'
+import { isMobileLike } from '@/core/mobileShell'
+import { fitPanelToViewport, type FittedPanel } from './fitPanel'
 import './RewardPanel.css'
 
 /** Product choice UI. All effects/descriptions come from the actual runtime reward catalog. */
 export class RewardPanel {
+  private fitted: FittedPanel | null = null
   private readonly root=document.createElement('div')
   private readonly off:(()=>void)[]=[]
   private activeRoom:string|null=null
@@ -63,7 +66,9 @@ export class RewardPanel {
     header.append(eyebrow,title,subtitle,location)
     const chess=this.session.openingChess
     if(chess){
-      subtitle.textContent='天下劫：空格布棋，左键放置4颗延迟爆炸棋子；每30秒补满。'
+      subtitle.textContent = isMobileLike()
+        ? '天下劫：点技能键进入布棋，拖动选择落点、松手放置延迟爆炸棋子；每30秒补满。'
+        : '天下劫：空格布棋，左键放置4颗延迟爆炸棋子；每30秒补满。'
     }
     const choices=document.createElement('div');choices.className='tr-choices';choices.dataset.count=String(options.length)
     const ownedKinds=new Set(talents.owned.map((r)=>r.talent!.kind))
@@ -92,16 +97,19 @@ export class RewardPanel {
     for(const reward of talents.owned){const chip=document.createElement('span');chip.className='tr-chip';chip.innerHTML=talentIcon(reward.talent!.kind);chip.append(document.createTextNode(reward.name));chips.append(chip)}
     build.append(buildLabel,chips)
     const footer=document.createElement('footer');footer.className='tr-footer'
-    const hint=document.createElement('span');hint.textContent='点击卡片，或按 1–'+options.length+' 选择'
-    const refresh=document.createElement('button');refresh.type='button';refresh.className='tr-refresh';refresh.dataset.action='reroll';refresh.disabled=rewards.rerollsLeft<=0;refresh.innerHTML='<kbd>R</kbd><span></span><b>↻</b>';refresh.querySelector('span')!.textContent='换一组 · 剩余 '+rewards.rerollsLeft+' 次';refresh.addEventListener('click',()=>this.reroll())
+    const hint=document.createElement('span');hint.textContent = isMobileLike() ? '点击卡片选择' : '点击卡片，或按 1–'+options.length+' 选择'
+    const refresh=document.createElement('button');refresh.type='button';refresh.className='tr-refresh';refresh.dataset.action='reroll';refresh.disabled=rewards.rerollsLeft<=0;refresh.innerHTML=(isMobileLike()?'':'<kbd>R</kbd>')+'<span></span><b>↻</b>';refresh.querySelector('span')!.textContent='换一组 · 剩余 '+rewards.rerollsLeft+' 次';refresh.addEventListener('click',()=>this.reroll())
     footer.append(hint,refresh);sheet.append(header,choices,build,footer);this.root.append(sheet)
+    this.fitted?.destroy()
+    this.fitted = isMobileLike() ? fitPanelToViewport(this.root, sheet, 8) : null
     choices.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true})
   }
   private hide():void{
     this.root.hidden=true;this.activeRoom=null;this.root.replaceChildren();this.locked=false
+    this.fitted?.destroy();this.fitted=null
     if(this.previousFocus?.isConnected)this.previousFocus.focus({preventScroll:true})
     this.previousFocus=null
   }
-  destroy():void{for(const off of this.off)off();document.removeEventListener('keydown',this.onKey,true);this.root.remove()}
+  destroy():void{for(const off of this.off)off();this.fitted?.destroy();document.removeEventListener('keydown',this.onKey,true);this.root.remove()}
 }
 

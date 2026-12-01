@@ -8,6 +8,7 @@
  * - 美术 key 只来自资源清单，界面不写文件路径或 `__placeholder`。
  */
 
+import { isMobileLike } from '@/core/mobileShell'
 import {
   deriveGrabber,
   deriveSplitterGeneration,
@@ -165,7 +166,9 @@ export function buildCodexEntries(
     ],
     combatNotes: [
       `靠近${grabber.grab.range}px时预警抓取；预警期间跑出${grabber.grab.range * grabber.grab.releaseRangeMult}px或击杀它可取消。`,
-      `被抓住后世界冻结，必须持续快速点击鼠标左键挣脱，长按不代替连点；挣脱会把它甩飞并爆炸，只伤其他敌人。`,
+      isMobileLike()
+        ? '被抓住后世界冻结，必须持续快速点击屏幕挣脱，按住不代替连点；挣脱会把它甩飞并爆炸，只伤其他敌人。'
+        : '被抓住后世界冻结，必须持续快速点击鼠标左键挣脱，长按不代替连点；挣脱会把它甩飞并爆炸，只伤其他敌人。',
     ],
     lorePlaceholder: '父母总是以为游戏本就是专门玩游戏用的笔记本，但他们还是给我买了游戏本，因为我终于上大学了。',
   })

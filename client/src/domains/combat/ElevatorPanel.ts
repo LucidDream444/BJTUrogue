@@ -1,5 +1,7 @@
 /** Notebook-styled elevator selector. Travel eligibility remains owned by BattleScene. */
 import { ARCHIVE_ART, findAsset, imageUrl } from '@/core/assetManifest'
+import { isMobileLike } from '@/core/mobileShell'
+import { fitPanelToViewport, type FittedPanel } from './fitPanel'
 import { ARCHIVE_THEME as A, THEME } from '../meta/ui/theme'
 
 export interface FloorRow {
@@ -20,6 +22,7 @@ export class ElevatorPanel {
   private previousFocus: HTMLElement | null = null
   /** Esc/continue walking dismisses this visit; leaving the elevator resets it. */
   private dismissed = false
+  private fitted: FittedPanel | null = null
 
   constructor(onChoose: (floor: number) => void) {
     this.onChoose = onChoose
@@ -65,6 +68,50 @@ export class ElevatorPanel {
 @media(min-width:761px) and (max-height:700px){.d1-elevator-content{padding-top:53px;padding-bottom:46px}.d1-elevator-header{margin-bottom:20px}.d1-elevator-list{max-height:300px;gap:9px}.d1-elevator-row{min-height:62px;padding:12px}.d1-elevator-current{font-size:58px}.d1-elevator-seal{height:65px;width:60px;margin:15px auto}.d1-elevator-footer{margin-top:15px}}
 @media(min-width:761px) and (max-width:1050px){.d1-elevator-body{grid-template-columns:180px minmax(0,1fr);gap:24px}.d1-elevator-number{display:none}.d1-elevator-current-label{font-size:11px;letter-spacing:1px}.d1-elevator-guide{padding-top:0}.d1-elevator-guide h2{font-size:20px}.d1-elevator-intro{font-size:12px;line-height:1.7}.d1-elevator-footer{margin-left:204px;font-size:11px}.d1-elevator-row{flex-wrap:nowrap;min-height:60px}.d1-elevator-seal{height:52px;margin:12px auto}.d1-elevator-current{font-size:52px}}
 @media(max-width:760px){.d1-elevator{padding:10px}.d1-elevator-content{padding:72px 7% 70px}.d1-elevator-header{margin-bottom:24px;gap:10px}.d1-elevator-close{margin-right:0;font-size:11px;padding:8px}.d1-elevator-body{grid-template-columns:1fr;gap:22px}.d1-elevator-guide{display:grid;grid-template-columns:105px minmax(0,1fr);text-align:left;column-gap:18px;padding:0}.d1-elevator-current-label{grid-column:1;font-size:11px;letter-spacing:1px}.d1-elevator-current{grid-column:1;grid-row:2/4;font-size:50px}.d1-elevator-current span{font-size:18px}.d1-elevator-seal{display:none}.d1-elevator-guide h2{grid-column:2;grid-row:1/3;font-size:21px;margin:0 0 7px}.d1-elevator-intro{grid-column:2;grid-row:3;margin:0;max-width:none;font-size:12px}.d1-elevator-list{max-height:340px;gap:9px}.d1-elevator-row{padding:11px;min-height:65px}.d1-elevator-name{font-size:21px}.d1-elevator-number{display:none}.d1-elevator-footer{margin:20px 0 0;font-size:11px;background:#171d30e8;border-radius:4px;padding:10px}.d1-elevator-kicker{font-size:10px;letter-spacing:1px}}
+@media(max-height:560px),(pointer:coarse){
+html.mobile-game .d1-elevator{padding:10px}
+html.mobile-game .d1-elevator-content{padding:72px 7% 70px}
+html.mobile-game .d1-elevator-header{margin-bottom:24px;gap:10px}
+html.mobile-game .d1-elevator-close{margin-right:0;font-size:11px;padding:8px}
+html.mobile-game .d1-elevator-body{grid-template-columns:1fr;gap:22px}
+html.mobile-game .d1-elevator-guide{display:grid;grid-template-columns:105px minmax(0,1fr);text-align:left;column-gap:18px;padding:0}
+html.mobile-game .d1-elevator-current-label{grid-column:1;font-size:11px;letter-spacing:1px}
+html.mobile-game .d1-elevator-current{grid-column:1;grid-row:2/4;font-size:50px}
+html.mobile-game .d1-elevator-current span{font-size:18px}
+html.mobile-game .d1-elevator-seal{display:none}
+html.mobile-game .d1-elevator-guide h2{grid-column:2;grid-row:1/3;font-size:21px;margin:0 0 7px}
+html.mobile-game .d1-elevator-intro{grid-column:2;grid-row:3;margin:0;max-width:none;font-size:12px}
+html.mobile-game .d1-elevator-list{max-height:340px;gap:9px}
+html.mobile-game .d1-elevator-row{padding:11px;min-height:65px}
+html.mobile-game .d1-elevator-name{font-size:21px}
+html.mobile-game .d1-elevator-number{display:none}
+html.mobile-game .d1-elevator-footer{margin:20px 0 0;font-size:11px;background:#171d30e8;border-radius:4px;padding:10px}
+html.mobile-game .d1-elevator-kicker{font-size:10px;letter-spacing:1px}
+}
+@media(max-height:560px){
+html.mobile-game .d1-elevator{padding:6px}
+html.mobile-game .d1-elevator-content{padding:26px 5% 22px;min-height:calc(100vh - 12px);display:flex;flex-direction:column;justify-content:center}
+html.mobile-game .d1-elevator-header{margin-bottom:10px;gap:8px}
+html.mobile-game .d1-elevator h1{font-size:22px;margin-bottom:2px;letter-spacing:2px}
+html.mobile-game .d1-elevator-kicker{font-size:9px}
+html.mobile-game .d1-elevator-close{font-size:10px;padding:6px 10px}
+html.mobile-game .d1-elevator-body{grid-template-columns:1fr;gap:10px}
+html.mobile-game .d1-elevator-guide{grid-template-columns:76px minmax(0,1fr);column-gap:12px}
+html.mobile-game .d1-elevator-current-label{font-size:9px}
+html.mobile-game .d1-elevator-current{font-size:40px;margin-top:6px}
+html.mobile-game .d1-elevator-current span{font-size:15px}
+html.mobile-game .d1-elevator-guide h2{font-size:17px;margin:0 0 3px}
+html.mobile-game .d1-elevator-intro{font-size:10px;line-height:1.45}
+html.mobile-game .d1-elevator-directory{padding-bottom:4px}
+html.mobile-game .d1-elevator-directory-title{margin-bottom:6px;padding-bottom:5px}
+html.mobile-game .d1-elevator-directory-title b{font-size:14px}
+html.mobile-game .d1-elevator-directory-title span{font-size:9px}
+html.mobile-game .d1-elevator-list{max-height:none;overflow:visible;gap:6px;padding:0}
+html.mobile-game .d1-elevator-row{min-height:42px;padding:7px 9px}
+html.mobile-game .d1-elevator-name{font-size:17px}
+html.mobile-game .d1-elevator-tag{font-size:9px}
+html.mobile-game .d1-elevator-footer{margin:8px 0 0;padding:6px;font-size:9px;line-height:1.5}
+}
 @media(prefers-reduced-motion:reduce){.d1-elevator-row{transition:none}}
 `
     document.head.append(this.style)
@@ -138,6 +185,11 @@ export class ElevatorPanel {
         document.activeElement instanceof HTMLElement ? document.activeElement : null
     if (!same || !this.root.childElementCount) this.render()
     this.root.hidden = false
+    const content = this.root.querySelector<HTMLElement>('.d1-elevator-content')
+    if (content && isMobileLike()) {
+      this.fitted?.destroy()
+      this.fitted = fitPanelToViewport(this.root, content, 6)
+    }
     if (opening)
       this.root
         .querySelector<HTMLButtonElement>('button[data-floor]:not(:disabled)')
@@ -160,7 +212,7 @@ export class ElevatorPanel {
       <header class="d1-elevator-header"><div><h1 id="d1-elevator-title">楼层导览</h1><span class="d1-elevator-kicker">课后勇者 / 校园电梯</span></div><button type="button" class="d1-elevator-close">继续步行 ×</button></header>
       <div class="d1-elevator-body"><aside class="d1-elevator-guide"><p class="d1-elevator-current-label">当前楼层 / CURRENT</p><p class="d1-elevator-current">${this.currentLabel}</p><img class="d1-elevator-seal" src="${artUrl(ARCHIVE_ART.seal)}" alt="" draggable="false"><h2>下一站，去哪里？</h2><p class="d1-elevator-intro">已到达的楼层与当前可到达的下一层可乘梯前往。<br><strong>${available ? '选择一层，继续探索。' : '暂时没有其他可前往的楼层。'}</strong></p></aside>
       <div class="d1-elevator-directory"><div class="d1-elevator-directory-title"><b>楼层目录</b><span>${available} 层可前往 / 共 ${this.rows.length} 层</span></div><div class="d1-elevator-list">${list}</div></div></div>
-      <p class="d1-elevator-footer">点击楼层或按对应数字键 0–9 前往<br>WASD 继续移动 · 走出电梯自动关闭 · Esc 收起面板</p></section>`
+      <p class="d1-elevator-footer">${isMobileLike() ? '点击楼层前往<br>走出电梯自动关闭 · 点右上角继续步行' : '点击楼层或按对应数字键 0–9 前往<br>WASD 继续移动 · 走出电梯自动关闭 · Esc 收起面板'}</p></section>`
     this.root.querySelector('.d1-elevator-close')?.addEventListener('click', () => this.dismiss())
     this.root
       .querySelectorAll<HTMLButtonElement>('button[data-floor]')
@@ -180,6 +232,8 @@ export class ElevatorPanel {
   destroy(): void {
     this.hide()
     document.removeEventListener('keydown', this.onKey, true)
+    this.fitted?.destroy()
+    this.fitted = null
     this.style.remove()
     this.root.remove()
   }

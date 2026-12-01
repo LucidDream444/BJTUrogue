@@ -19,3 +19,54 @@
 @media(max-width:510px){.tr-choices[data-count="4"],.tr-choices[data-count="5"]{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.tr-sheet{animation:none}.tr-card,.tr-card-art>svg{transition:none}.tr-card:hover,.tr-card:focus-visible{transform:none}}
 .talent-hud{position:fixed;left:auto;top:auto;right:18px;bottom:68px;z-index:25;font-family:Inter,"Microsoft YaHei",sans-serif;max-width:280px;color:#abbdd3}.talent-hud[hidden]{display:none}.talent-hud-label{display:block;font-size:9px;letter-spacing:1px;margin-bottom:7px;text-align:right;color:#8fa5c0;text-shadow:0 1px 4px #000}.talent-hud-icons{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:5px}.talent-hud-icons>button{position:relative;cursor:help;border:1px solid #687e9a80;border-radius:6px;background:#111e2cdd;color:#a9cfcc;width:28px;height:30px;padding:4px;backdrop-filter:blur(6px)}.talent-hud-icons>button>svg{width:19px;height:19px}.talent-hud-icons>button:focus-visible{outline:1px solid #a8e6d8}.talent-hud-tip{display:none;position:absolute;left:auto;right:0;top:auto;bottom:calc(100% + 8px);width:min(230px,calc(100vw - 24px));padding:13px;border:1px solid #4c607d;border-radius:8px;background:#101b2bf5;text-align:left;box-shadow:0 8px 25px #0005;pointer-events:none}.talent-hud-tip strong{display:block;font-size:13px;font-weight:550;color:#dceaf5;margin-bottom:7px}.talent-hud-tip>span{font-size:11px;line-height:1.8;color:#91a7be}.talent-hud-icons>button:hover .talent-hud-tip,.talent-hud-icons>button:focus .talent-hud-tip{display:block}body:has(.talent-reward:not([hidden])) .talent-hud{visibility:hidden}
+
+/* 移动端：天赋 HUD 缩小并让出右侧触摸按钮区域。 */
+@media (max-width: 1000px), (pointer: coarse) {
+html.mobile-game .talent-hud{
+    right: calc(env(safe-area-inset-right, 0px) + 104px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+    max-width: min(40vw, 190px);}
+html.mobile-game .talent-hud-label{ font-size: 8px; margin-bottom: 4px;}
+html.mobile-game .talent-hud-icons{ gap: 3px;}
+html.mobile-game .talent-hud-icons > button{ width: 20px; height: 22px; padding: 2px;}
+html.mobile-game .talent-hud-icons > button > svg{ width: 14px; height: 14px;}
+}
+
+
+@media(max-height:560px){
+html.mobile-game .talent-reward{padding:6px;overflow:hidden}
+html.mobile-game .tr-choices[data-count="4"]{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+html.mobile-game .tr-choices[data-count="5"]{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+html.mobile-game .tr-sheet{width:100%;min-height:calc(100vh - 12px);display:flex;flex-direction:column;justify-content:center}
+html.mobile-game .tr-header{margin-bottom:6px}
+html.mobile-game .tr-eyebrow,html.mobile-game .tr-location{display:none}
+html.mobile-game .tr-header h1{font-size:20px;margin:0 0 2px;letter-spacing:1px}
+html.mobile-game .tr-header>p{font-size:10px}
+html.mobile-game .tr-choices{gap:8px}
+html.mobile-game .tr-card{padding:8px 9px 0}
+html.mobile-game .tr-card-top{font-size:8px}
+html.mobile-game .tr-card kbd{width:18px;height:18px;font-size:9px}
+html.mobile-game .tr-card-art{height:46px;margin:3px 0 5px}
+html.mobile-game .tr-card-art>svg{width:34px;height:34px}
+html.mobile-game .tr-orbit-one{width:52px;height:52px}
+html.mobile-game .tr-orbit-two{width:66px;height:35px}
+html.mobile-game .tr-card h2{font-size:17px;margin-bottom:3px}
+html.mobile-game .tr-headline{font-size:9px;margin-bottom:3px;min-height:0}
+html.mobile-game .tr-description{font-size:9px;line-height:1.45;min-height:0;margin-bottom:4px}
+html.mobile-game .tr-synergy{display:none}
+html.mobile-game .tr-select{height:27px;font-size:9px}
+html.mobile-game .tr-build{margin-top:6px;padding:4px 0;min-height:0;gap:8px;align-items:center;display:flex}
+html.mobile-game .tr-build-label{font-size:9px}
+html.mobile-game .tr-chip{font-size:9px;padding:2px 5px}
+html.mobile-game .tr-chip svg{width:14px;height:14px}
+html.mobile-game .tr-empty{font-size:9px;line-height:1.5}
+html.mobile-game .tr-footer{padding-top:4px;font-size:9px}
+html.mobile-game .tr-refresh{padding:3px 7px;font-size:9px;gap:4px}
+html.mobile-game .tr-choices[data-count="4"] .tr-card,html.mobile-game .tr-choices[data-count="5"] .tr-card{padding:8px 9px 0}
+html.mobile-game .tr-choices[data-count="4"] .tr-card-art,html.mobile-game .tr-choices[data-count="5"] .tr-card-art{height:46px;margin:3px 0 5px}
+html.mobile-game .tr-choices[data-count="4"] .tr-card h2,html.mobile-game .tr-choices[data-count="5"] .tr-card h2{font-size:16px;margin-bottom:3px}
+html.mobile-game .tr-choices[data-count="4"] .tr-description,html.mobile-game .tr-choices[data-count="5"] .tr-description{min-height:0;font-size:9px;line-height:1.45;margin-bottom:4px}
+html.mobile-game .tr-choices[data-count="4"] .tr-headline,html.mobile-game .tr-choices[data-count="5"] .tr-headline{min-height:0;font-size:9px}
+html.mobile-game .tr-choices[data-count="4"] .tr-synergy,html.mobile-game .tr-choices[data-count="5"] .tr-synergy{display:none}
+html.mobile-game .tr-choices[data-count="4"] .tr-select,html.mobile-game .tr-choices[data-count="5"] .tr-select{font-size:9px;height:27px}
+}

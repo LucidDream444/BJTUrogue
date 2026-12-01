@@ -1,24 +1,30 @@
 import Phaser from 'phaser'
+
+installMobileShell()
 import { MainMenuScene } from '@/GameScenes'
 import { BattleScene } from '@/domains/combat/BattleScene'
 import { MainMenuScene as MetaMenuScene } from '@/domains/meta/scenes/MainMenuScene'
+import { installMobileCanvasScale, installMobileShell, mobileRenderSize } from '@/core/mobileShell'
 
+// 移动端用 NONE 模式自己管物理像素；PC 端固定 1600×900 逻辑画布，窗口变化只做 FIT 缩放。
+const mobileSize = mobileRenderSize()
 /** 游戏逻辑画布固定为 1600×900；外层窗口变化时只做等比缩放和留边。 */
 const GAME_WIDTH = 1600
 const GAME_HEIGHT = 900
-
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game-root',
   backgroundColor: '#0b0b10',
   // 演奏家大鹅用右键唱蓝歌；画布内必须屏蔽浏览器原生菜单。
   disableContextMenu: true,
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: GAME_WIDTH,
-    height: GAME_HEIGHT,
-  },
+  scale: mobileSize
+    ? { mode: Phaser.Scale.NONE, width: mobileSize.width, height: mobileSize.height }
+    : {
+        mode: Phaser.Scale.FIT,
+        autoCenter: Phaser.Scale.CENTER_BOTH,
+        width: GAME_WIDTH,
+        height: GAME_HEIGHT,
+      },
   physics: {
     default: 'arcade',
     // ⚠️ **`fixedStep: false` 是修「走路一卡一卡」的，不要当默认值改回去。**
@@ -68,6 +74,9 @@ const game = new Phaser.Game({
   // 「局外成长」按钮进入。
   scene: [MainMenuScene, BattleScene, MetaMenuScene],
 })
+
+if (mobileSize) installMobileCanvasScale(game)
+
 
 const warnDuringBattle = (event: BeforeUnloadEvent): void => {
   if (!game.scene.isActive('battle')) return

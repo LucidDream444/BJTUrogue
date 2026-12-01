@@ -31,6 +31,7 @@
  */
 
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import { hideLoading, setLoadingProgress, showLoading } from '@/core/loadingOverlay'
 import { preloadEditorial } from '../ui/editorialAssets'
 import { buildAchievementPanel } from '../achievements/AchievementPanel'
@@ -702,8 +703,16 @@ export class MainMenuScene extends Phaser.Scene {
 
   private rebuild(): void {
     this.clearObjects()
-    const W = this.scale.width
-    const H = this.scale.height
+    // 高 DPI 画布的内部尺寸是 CSS 视口的 dpr 倍；菜单按 CSS 像素排版，再用相机
+    // zoom=dpr 放大到物理像素。否则 1688 的物理宽会把 `W < 1000` 的紧凑判断骗成
+    // 桌面布局，左侧栏重新压住建筑选项。
+    const mobile = isMobileLike()
+    const dpr = mobile
+      ? Math.max(1, this.scale.width / Math.max(1, window.innerWidth))
+      : 1
+    const W = mobile ? Math.max(1, Math.round(window.innerWidth)) : this.scale.width
+    const H = mobile ? Math.max(1, Math.round(window.innerHeight)) : this.scale.height
+    if (mobile) this.cameras.main.setZoom(dpr).centerOn(W / 2, H / 2)
 
     this.buildBackdrop(W, H)
     this.buildCampusMain(W, H)
@@ -711,7 +720,17 @@ export class MainMenuScene extends Phaser.Scene {
     if (this.state.screen !== 'main') this.buildOverlay(W, H, this.state.screen)
     this.saveBanner = new SaveStatusBanner(this, this.store, W / 2, 44, W)
 
+    if (mobile) this.applyTextResolution(dpr)
     this.refresh()
+  }
+
+  /** Text 纹理按 CSS 字号生成，相机 zoom=dpr 会把它放大；纹理也按 dpr 生成才不糊。 */
+  private applyTextResolution(dpr: number): void {
+    const visit = (obj: Phaser.GameObjects.GameObject): void => {
+      if (obj instanceof Phaser.GameObjects.Text) obj.setResolution(dpr)
+      else if (obj instanceof Phaser.GameObjects.Container) obj.list.forEach(visit)
+    }
+    for (const obj of this.children.list) visit(obj)
   }
 
   private clearObjects(): void {
@@ -794,8 +813,13 @@ export class MainMenuScene extends Phaser.Scene {
 
   private buildMapChrome(W: number, H: number): void {
     const narrow = W < 760
-    const titleWidth = narrow ? W - 32 : 316
-    const titleHeight = 94
+    // 手机横屏约 844 宽：左侧 316px 的标题+今日出战会压住建筑选项。
+    // 小屏只保留窄标题，隐藏“今日出战/排行榜/BUG 反馈”整列。
+    // 只在移动端启用；PC 窗口再窄也保持原来的完整布局。
+    const mobile = isMobileLike()
+    const compact = mobile && W < 1000
+    const titleWidth = narrow ? W - 32 : compact ? 232 : 316
+    const titleHeight = compact ? 84 : 94
     const title = this.track(this.add.graphics())
     title.fillStyle(THEME.color.mapInk, 0.86)
     title.fillRoundedRect(16, 16, titleWidth, titleHeight, 10)
@@ -808,99 +832,128 @@ export class MainMenuScene extends Phaser.Scene {
       this.add
         .text(36, 27, '课后勇者', {
           fontFamily: 'KaiTi, STKaiti, SimSun, serif',
-          fontSize: fontPx(narrow ? 25 : 31),
+          fontSize: fontPx(narrow ? 25 : compact ? 22 : 31),
           color: THEME.text.body,
         })
         .setLetterSpacing(2),
     )
     this.track(
-      this.add.text(37, 66, 'BJTU CAMPUS  ·  放学后的异次元', {
+      this.add.text(37, compact ? 58 : 66, 'BJTU CAMPUS  ·  放学后的异次元', {
         fontFamily: THEME.font.family,
         fontSize: fontPx(10),
         color: THEME.text.accent,
       }),
     )
     this.track(
-      this.add.text(37, 84, '悬停查看功能，点击建筑进入', {
+      this.add.text(37, compact ? 74 : 84, compact ? '点击建筑进入' : '悬停查看功能，点击建筑进入', {
         fontFamily: THEME.font.family,
         fontSize: fontPx(THEME.font.small),
         color: THEME.text.dim,
       }),
     )
 
-    // 账号徽章、角色/难度、排行榜、反馈全部排成左侧一列（徽章是 DOM，
-    // 在 cloudAuthOverlay.ts 里定位到 top:120/left:16）。标题框占 16..110。
-    const controlsWidth = narrow ? W - 32 : 316
-    const controlsX = 16
-    const controlsY = 160
-    const controls = this.track(this.add.graphics())
-    controls.fillStyle(THEME.color.mapInk, 0.86)
-    controls.fillRoundedRect(controlsX, controlsY, controlsWidth, 94, 10)
-    controls.lineStyle(1, THEME.color.mapGlow, 0.62)
-    controls.strokeRoundedRect(controlsX, controlsY, controlsWidth, 94, 10)
+    if (!compact) {
+        // 账号徽章、角色/难度、排行榜、反馈全部排成左侧一列（徽章是 DOM，
+        // 在 cloudAuthOverlay.ts 里定位到 top:120/left:16）。标题框占 16..110。
+        const controlsWidth = narrow ? W - 32 : 316
+        const controlsX = 16
+        const controlsY = 160
+        const controls = this.track(this.add.graphics())
+        controls.fillStyle(THEME.color.mapInk, 0.86)
+        controls.fillRoundedRect(controlsX, controlsY, controlsWidth, 94, 10)
+        controls.lineStyle(1, THEME.color.mapGlow, 0.62)
+        controls.strokeRoundedRect(controlsX, controlsY, controlsWidth, 94, 10)
 
-    // 这里只显示当前选择，**不再做第二个选择入口**：角色与难度统一在
-    // 逸夫楼的「出发准备」页里选，避免同一件事有两个入口、两套高亮。
-    this.track(
-      this.add.text(controlsX + 14, controlsY + 11, '今日出战', {
-        fontFamily: THEME.font.family,
-        fontSize: fontPx(10),
-        color: THEME.text.dim,
-      }),
-    )
-    this.roleSummaryText = this.track(
-      this.add.text(controlsX + 14, controlsY + 29, '', {
-        fontFamily: THEME.font.family,
-        fontSize: fontPx(THEME.font.body),
-        color: THEME.text.body,
-      }),
-    )
-    this.difficultySummaryText = this.track(
-      this.add.text(controlsX + 14, controlsY + 52, '', {
-        fontFamily: THEME.font.family,
-        fontSize: fontPx(THEME.font.small),
-        color: THEME.text.accent,
-      }),
-    )
-    this.track(
-      this.add.text(controlsX + 14, controlsY + 74, '点击逸夫楼出发', {
-        fontFamily: THEME.font.family,
-        fontSize: fontPx(10),
-        color: THEME.text.dim,
-      }),
-    )
+        // 这里只显示当前选择，**不再做第二个选择入口**：角色与难度统一在
+        // 逸夫楼的「出发准备」页里选，避免同一件事有两个入口、两套高亮。
+        this.track(
+          this.add.text(controlsX + 14, controlsY + 11, '今日出战', {
+            fontFamily: THEME.font.family,
+            fontSize: fontPx(10),
+            color: THEME.text.dim,
+          }),
+        )
+        this.roleSummaryText = this.track(
+          this.add.text(controlsX + 14, controlsY + 29, '', {
+            fontFamily: THEME.font.family,
+            fontSize: fontPx(THEME.font.body),
+            color: THEME.text.body,
+          }),
+        )
+        this.difficultySummaryText = this.track(
+          this.add.text(controlsX + 14, controlsY + 52, '', {
+            fontFamily: THEME.font.family,
+            fontSize: fontPx(THEME.font.small),
+            color: THEME.text.accent,
+          }),
+        )
+        this.track(
+          this.add.text(controlsX + 14, controlsY + 74, '点击逸夫楼出发', {
+            fontFamily: THEME.font.family,
+            fontSize: fontPx(10),
+            color: THEME.text.dim,
+          }),
+        )
 
-    const leftButton = (y: number, label: string, onClick: () => void): void => {
-      const rect = this.track(
-        this.add
-          .rectangle(16, y, controlsWidth, 36, THEME.color.mapInk, 0.86)
-          .setOrigin(0, 0)
-          .setStrokeStyle(1, THEME.color.mapGlow, 0.62),
-      )
-      rect.setInteractive({ useHandCursor: true }).on('pointerup', onClick)
+        const leftButton = (y: number, label: string, onClick: () => void): void => {
+          const rect = this.track(
+            this.add
+              .rectangle(16, y, controlsWidth, 36, THEME.color.mapInk, 0.86)
+              .setOrigin(0, 0)
+              .setStrokeStyle(1, THEME.color.mapGlow, 0.62),
+          )
+          rect.setInteractive({ useHandCursor: true }).on('pointerup', onClick)
+          this.track(
+            this.add.text(32, y + 9, label, {
+              fontFamily: THEME.font.family,
+              fontSize: fontPx(THEME.font.body),
+              color: THEME.text.body,
+            }),
+          )
+        }
+        leftButton(270, '排行榜', () => this.openLeaderboard())
+        leftButton(314, 'BUG 反馈', () => this.openFeedback())
+    }
+
+    if (compact) {
+      // 紧凑模式隐藏了左侧整列；排行榜和 BUG 反馈仍要有入口。
+      const compactButton = (x: number, width: number, label: string, onClick: () => void): void => {
+        const rect = this.track(
+          this.add
+            .rectangle(x, 132, width, 26, THEME.color.mapInk, 0.86)
+            .setOrigin(0, 0)
+            .setStrokeStyle(1, THEME.color.mapGlow, 0.62),
+        )
+        rect.setInteractive({ useHandCursor: true }).on('pointerup', onClick)
+        this.track(
+          this.add
+            .text(x + width / 2, 145, label, {
+              fontFamily: THEME.font.family,
+              fontSize: fontPx(11),
+              color: THEME.text.body,
+            })
+            .setOrigin(0.5),
+        )
+      }
+      compactButton(16, 92, '排行榜', () => this.openLeaderboard())
+      compactButton(116, 100, 'BUG 反馈', () => this.openFeedback())
+    }
+
+    // 移动端不显示任何键鼠提示。
+    if (!mobile) {
+      const shortcut = narrow ? '方向键选择 · Enter 确认' : '方向键选择  ·  Enter 确认  ·  Esc 返回'
       this.track(
-        this.add.text(32, y + 9, label, {
-          fontFamily: THEME.font.family,
-          fontSize: fontPx(THEME.font.body),
-          color: THEME.text.body,
-        }),
+        this.add
+          .text(W - 18, H - 18, shortcut, {
+            fontFamily: THEME.font.family,
+            fontSize: fontPx(10),
+            color: '#d8c28c',
+            backgroundColor: '#07131ed9',
+            padding: { left: 8, right: 8, top: 4, bottom: 4 },
+          })
+          .setOrigin(1, 1),
       )
     }
-    leftButton(270, '排行榜', () => this.openLeaderboard())
-    leftButton(314, 'BUG 反馈', () => this.openFeedback())
-
-    const shortcut = narrow ? '方向键选择 · Enter 确认' : '方向键选择  ·  Enter 确认  ·  Esc 返回'
-    this.track(
-      this.add
-        .text(W - 18, H - 18, shortcut, {
-          fontFamily: THEME.font.family,
-          fontSize: fontPx(10),
-          color: '#d8c28c',
-          backgroundColor: '#07131ed9',
-          padding: { left: 8, right: 8, top: 4, bottom: 4 },
-        })
-        .setOrigin(1, 1),
-    )
   }
 
   private buildOverlay(_W: number, _H: number, screen: Exclude<MenuState['screen'], 'main'>): void {
@@ -1131,7 +1184,9 @@ export class MainMenuScene extends Phaser.Scene {
     this.saveBanner?.refresh()
 
     if (this.noticeText) {
+      // 空文本 + 背景/内边距仍会画出一个黑色小方块；移动端没通知时直接藏起来。
       this.noticeText.setText(this.state.notice)
+      if (isMobileLike()) this.noticeText.setVisible(this.state.notice.length > 0)
     }
   }
 }

@@ -338,6 +338,12 @@ export interface CombatConfig {
    * 暗区光照。玩家周围有光，墙/家具挡光；光外压暗并隐藏角色实体。
    * 数值全部按世界像素 / 屏幕透明度配置，不写死在表现层。
    */
+  /** 移动端自动瞄准/扇形参数；桌面不使用。 */
+  mobileAim?: {
+    range: number
+    coneDegrees: number
+    minConeDegrees: number
+  }
   lighting: {
     enabled: boolean
     playerRadius: number
@@ -359,6 +365,9 @@ export interface CombatConfig {
   feedback: {
     hurtFlashMs: number
     hurtFlashAlpha: number
+    /** 移动端可选覆盖；PC 继续用 hurtFlashMs / hurtFlashAlpha。 */
+    mobileHurtFlashMs?: number
+    mobileHurtFlashAlpha?: number
     hurtShakeMs: number
     hurtShakeIntensity: number
     flashMs: number
@@ -835,6 +844,16 @@ export function parseCombatConfig(raw: unknown): CombatConfig {
     throw new Error(
       'lighting: 半径必须为正，darknessAlpha / softness 必须在 [0, 1) 内，rays / bulletRays / maxBulletLights 必须为合法整数，furnitureMarginPx 必须在 0—200 之间',
     )
+  if (c.mobileAim) {
+    numeric(c.mobileAim, 'mobileAim')
+    if (
+      c.mobileAim.range <= 0 ||
+      c.mobileAim.coneDegrees <= 0 ||
+      c.mobileAim.minConeDegrees <= 0 ||
+      c.mobileAim.minConeDegrees > c.mobileAim.coneDegrees
+    )
+      throw new Error('mobileAim: range/cones 必须为正，minConeDegrees 不能大于 coneDegrees')
+  }
   numeric(c.player, 'player')
   numeric(c.drops, 'drops')
   numeric(c.shop, 'shop')

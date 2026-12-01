@@ -1,5 +1,6 @@
 /** 战斗中的首次遭遇提示和图鉴；战斗暂停、键盘入口均由宿主统一管理。 */
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import type { ConfigBundle, Difficulty } from '@/core/config'
 import type { GameEvents } from '@/core/events'
 import { DIFFICULTY_LABELS } from '../catalog'
@@ -7,7 +8,7 @@ import type { ProfileStore } from '../profile/ProfileStore'
 import { ArchiveUI } from '../ui/ArchiveUI'
 import { Button } from '../ui/Button'
 import type { OverlaySink } from '../ui/overlayFrame'
-import { OverlayLayer } from '../ui/overlayLayer'
+import { OverlayLayer, uiViewport } from '../ui/overlayLayer'
 import { SaveStatusBanner } from '../ui/SaveStatusBanner'
 import { THEME, fontPx } from '../ui/theme'
 import { CodexPanel } from './CodexPanel'
@@ -85,7 +86,13 @@ export class EncounterCodexOverlay {
       .setOrigin(0)
       .setStrokeStyle(2, THEME.color.accent)
     this.promptMessage = this.promptText(14, 12, '', 15, THEME.text.body)
-    this.promptHint = this.promptText(14, 52, '按 tab 查看', 13, THEME.text.accent)
+    this.promptHint = this.promptText(
+      14,
+      52,
+      isMobileLike() ? '点此查看' : '按 tab 查看',
+      13,
+      THEME.text.accent,
+    )
     this.prompt.add([this.promptPanel, this.promptMessage, this.promptHint])
     this.promptLayer.attach([this.prompt])
 
@@ -176,12 +183,13 @@ export class EncounterCodexOverlay {
   }
 
   private layoutPrompt(): void {
-    const width = Math.min(220, this.scene.scale.width - THEME.space.lg * 2)
+    const view = uiViewport(this.scene)
+    const width = Math.min(220, view.width - THEME.space.lg * 2)
     this.promptPanel.setSize(width, 86)
     this.promptMessage.setWordWrapWidth(width - 28)
     this.prompt.setPosition(
-      this.scene.scale.width - width - THEME.space.lg,
-      Math.max(THEME.space.md, (this.scene.scale.height - 86) / 2),
+      view.width - width - THEME.space.lg,
+      Math.max(THEME.space.md, (view.height - 86) / 2),
     )
   }
 
@@ -264,11 +272,14 @@ export class EncounterCodexOverlay {
       selectedId: this.selectedId,
       detail: true,
       difficultyLabel: DIFFICULTY_LABELS[this.difficulty],
-      footerHint: '战斗已暂停 · ↑↓ 切换档案 · Tab / Esc 关闭并继续',
+      footerHint: isMobileLike()
+        ? '战斗已暂停 · 点击档案切换 · 关闭按钮继续'
+        : '战斗已暂停 · ↑↓ 切换档案 · Tab / Esc 关闭并继续',
       onSelect: (entry) => { this.selectedId = entry.id },
     })
+    const view = uiViewport(this.scene)
     this.saveBanner = new SaveStatusBanner(
-      this.scene, this.store, this.scene.scale.width / 2, 44, this.scene.scale.width,
+      this.scene, this.store, view.width / 2, 44, view.width,
     )
     this.parts.push(this.saveBanner.root)
     this.modalLayer?.attach(this.parts)

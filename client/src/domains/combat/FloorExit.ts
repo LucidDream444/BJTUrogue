@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 
 /**
  * **换层的入口：一层楼打通之后亮在楼梯间里的「上一层」（前进），以及两层以上时一直在的「下一层」（回去）。**
@@ -52,6 +53,7 @@ export class FloorExit {
   private at: { x: number; y: number } | null = null
   private disposed = false
   private readonly look: (typeof LOOKS)[FloorExitDir]
+  private readonly mobile = isMobileLike()
   private readonly reach: number
   private readonly dir: FloorExitDir
 
@@ -73,13 +75,18 @@ export class FloorExit {
     this.look = LOOKS[opts.dir]
     this.gfx = scene.add.graphics().setDepth(6)
     this.label = scene.add
-      .text(0, 0, this.look.label, {
+      .text(
+        0,
+        0,
+        isMobileLike() ? this.look.label.replace('走近按 F', '走近点互动键') : this.look.label,
+        {
         fontFamily: 'Microsoft YaHei',
         fontSize: '14px',
         color: this.look.textColor,
         stroke: '#0b1c22',
-        strokeThickness: 4,
-      })
+          strokeThickness: 4,
+        },
+      )
       .setOrigin(0.5)
       .setDepth(4000)
       .setVisible(false)
@@ -125,7 +132,7 @@ export class FloorExit {
     this.gfx.clear()
     if (at === null) return
     const half = FloorExit.SIZE / 2
-    const pulse = 0.55 + 0.35 * Math.sin(timeMs / 260)
+    const pulse = this.mobile ? 0.75 : 0.55 + 0.35 * Math.sin(timeMs / 260)
     this.gfx
       .fillStyle(this.look.color, 0.16 * pulse)
       .fillRect(at.x - half, at.y - half, half * 2, half * 2)

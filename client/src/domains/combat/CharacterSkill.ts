@@ -1,5 +1,6 @@
 import { ChessField } from './ChessField'
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import { allocActorId } from '@/core/actor/ActorModel'
 import { SKILL_ART } from '@/core/assetManifest'
 import { textureKeyFor } from '@/core/assets'
@@ -76,6 +77,12 @@ interface SkillDeps {
 export class CharacterSkill {
   chess: ChessField | null = null
   private cooldownScale = 1
+  get kind(): CharacterSkillConfig['kind'] {
+    return this.cfg.kind
+  }
+  get name(): string {
+    return this.cfg.name
+  }
   setCooldownScale(scale:number):void {
     if(scale===this.cooldownScale)return
     const now=this.deps.clock.nowMs,ratio=scale/this.cooldownScale
@@ -198,10 +205,15 @@ export class CharacterSkill {
     if (this.cfg.kind === 'performance' && this.performance) {
       const performance = this.performance.snapshot(now)
       const active = performance.active
+      const mobile = isMobileLike()
       const songState = active
-        ? '左键红歌 · 右键蓝歌 · Space 停止'
+        ? mobile
+          ? '攻击键红歌 · 互动键蓝歌 · 技能键停止'
+          : '左键红歌 · 右键蓝歌 · Space 停止'
         : this.deps.player.stamina > 0
-          ? 'Space 开始演奏'
+          ? mobile
+            ? '点技能键开始演奏'
+            : 'Space 开始演奏'
           : '魔力不足'
       return {
         name: this.cfg.name,

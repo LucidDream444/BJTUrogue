@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { isMobileLike } from '@/core/mobileShell'
 import type { GameClock } from '@/core/time'
 import type { WeaponDef, WeaponEffectsConfig, WeaponEffect } from './config'
 import type { WeaponTarget } from './WeaponMechanics'
@@ -83,6 +84,7 @@ export class WeaponFx {
   private beams: Beam[] = []
   private slashes: Slash[] = []
   private cursor = 0
+  private readonly mobile = isMobileLike()
   constructor(
     scene: Phaser.Scene,
     private readonly clock: GameClock,
@@ -90,8 +92,13 @@ export class WeaponFx {
   ) {
     this.ground = scene.add.graphics().setDepth(2)
     this.ink = scene.add.graphics().setDepth(2500)
-    this.glow = scene.add.graphics().setDepth(2501).setBlendMode(Phaser.BlendModes.ADD)
-    this.particles = Array.from({ length: cfg.maxParticles }, () => ({
+    this.glow = scene.add
+      .graphics()
+      .setDepth(2501)
+      // 移动端不用加法混合：低/可变刷新率下光晕会一帧亮一帧暗，看起来像闪屏。
+      .setBlendMode(this.mobile ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
+    if (this.mobile) this.glow.setAlpha(0.72)
+    this.particles = Array.from({ length: this.mobile ? Math.min(cfg.maxParticles, 240) : cfg.maxParticles }, () => ({
       alive: false,
       born: 0,
       life: 0,
@@ -197,7 +204,8 @@ export class WeaponFx {
     })
   }
   private burst(b: Burst): void {
-    if (this.bursts.length >= this.cfg.maxBursts) this.bursts.shift()
+    if (this.bursts.length >= (this.mobile ? Math.min(this.cfg.maxBursts, 24) : this.cfg.maxBursts))
+      this.bursts.shift()
     this.bursts.push(b)
   }
   beam(kind: Beam['kind'], x: number, y: number, tx: number, ty: number): void {
@@ -225,6 +233,12 @@ export class WeaponFx {
       phase = (this.clock.nowMs - born) / 140
     const r =
       kind === 'pulse' ? 13 : kind === 'flare' ? 11 : kind === 'venom' ? 9 : kind === 'rail' ? 6 : 5
+    if (this.mobile) {
+      // 固定大小的实心光点：不随相位闪动，也不用大面积光晕。
+      g.fillStyle(c.glow, 0.18).fillCircle(x, y, r * 1.35)
+      g.fillStyle(c.core, 0.95).fillCircle(x, y, r * 0.45)
+      return
+    }
     g.fillStyle(c.glow, 0.09).fillCircle(x, y, r * 2.1)
     g.fillStyle(c.glow, 0.22).fillCircle(x, y, r * 1.4)
     g.fillStyle(c.core, 0.95).fillCircle(x, y, r * 0.42)
@@ -473,7 +487,8 @@ export class WeaponFx {
       const c = PALETTE[p.kind],
         alpha = (1 - t) ** 1.5,
         size = p.size * (1 - 0.5 * t)
-      g.fillStyle(c.glow, alpha * this.cfg.glowAlpha).fillCircle(x, y, size * 2.8)
+      if (!this.mobile)
+        g.fillStyle(c.glow, alpha * this.cfg.glowAlpha).fillCircle(x, y, size * 2.8)
       if (p.kind === 'venom') {
         ink.fillStyle(c.accent, 0.6 * alpha).fillCircle(x, y, size * 1.3)
         g.lineStyle(1, c.glow, alpha).strokeCircle(x, y, size)
