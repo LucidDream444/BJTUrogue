@@ -3,6 +3,10 @@ import { MainMenuScene } from '@/GameScenes'
 import { BattleScene } from '@/domains/combat/BattleScene'
 import { MainMenuScene as MetaMenuScene } from '@/domains/meta/scenes/MainMenuScene'
 
+/** 游戏逻辑画布固定为 1600×900；外层窗口变化时只做等比缩放和留边。 */
+const GAME_WIDTH = 1600
+const GAME_HEIGHT = 900
+
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game-root',
@@ -10,10 +14,10 @@ const game = new Phaser.Game({
   // 演奏家大鹅用右键唱蓝歌；画布内必须屏蔽浏览器原生菜单。
   disableContextMenu: true,
   scale: {
-    mode: Phaser.Scale.RESIZE,
+    mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: '100%',
-    height: '100%',
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT,
   },
   physics: {
     default: 'arcade',

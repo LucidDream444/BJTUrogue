@@ -1,7 +1,6 @@
 import Phaser from 'phaser'
 import { STATUS_HUD_ART, STATUS_BAR_FILL_BOUNDS } from '@/core/assetManifest'
 import { textureKeyFor } from '@/core/assets'
-import { combatUiScale } from './bottomHudLayout'
 
 type BarArt = (typeof STATUS_HUD_ART)[keyof typeof STATUS_HUD_ART]
 type StatusBar = {
@@ -34,15 +33,13 @@ export class StatusHud {
     shieldMax: number,
   ): void {
     const camera = this.scene.cameras.main
-    const uiScale = combatUiScale(camera.width, camera.height)
+    const uiScale = Math.min(1, Math.max(0.3, (camera.width - 36) / 450))
     // ScrollFactor removes scrolling but not zoom: invert the camera transform for the HUD.
     this.root
       .setScale(uiScale / camera.zoom)
       .setPosition(
-        camera.width * camera.originX * (1 - 1 / camera.zoom) +
-          (18 * uiScale) / camera.zoom,
-        camera.height * camera.originY * (1 - 1 / camera.zoom) +
-          (16 * uiScale) / camera.zoom,
+        camera.width * camera.originX * (1 - 1 / camera.zoom) + 18 / camera.zoom,
+        camera.height * camera.originY * (1 - 1 / camera.zoom) + 16 / camera.zoom,
       )
     this.updateBar(this.bars.health, health, healthMax)
     this.updateBar(this.bars.stamina, stamina, staminaMax)

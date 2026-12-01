@@ -104,7 +104,7 @@ export class LoadoutHud {
       }
     }
     const pointer = this.scene.input.activePointer
-    this.tooltip.setScale(Math.max(layout.loadout.scale, 0.82) / layout.loadout.scale)
+    this.tooltip.setScale(1)
     this.tooltip.setVisible(
       pointer.x >= layout.loadout.x &&
         pointer.x <= layout.loadout.x + layout.loadout.width &&
