@@ -1,6 +1,10 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
+// 部署时可用 ASSET_VERSION 固定资源版本：版本没变时 Service Worker 不清旧缓存，
+// 用户只下载新 hash 的 chunk，不会整包重新加载。
+const assetVersion = process.env.ASSET_VERSION || new Date().toISOString()
+
 export default defineConfig({
   // 相对路径：部署时静态产物按版本号分目录（见《技术选型》§7），
   // 绝对路径会在 /game/v1.2.3/ 这类子目录下 404。
@@ -14,7 +18,7 @@ export default defineConfig({
 
   // public/assets 的文件名不变；用构建时间做版本查询串，让浏览器可以一年 immutable。
   define: {
-    __ASSET_VERSION__: JSON.stringify(new Date().toISOString()),
+    __ASSET_VERSION__: JSON.stringify(assetVersion),
   },
 
   server: {
