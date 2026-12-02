@@ -244,6 +244,8 @@ export class BattleScene extends Phaser.Scene {
   /** 触摸模式 HUD；桌面为 null。 */
   private touchControls: TouchControls | null = null
   private weaponChoiceMode: 'loot' | 'shop' | null = null
+  /** 移动端 reward 暂停但面板不可用时的计时起点；用于防止永久冻结。 */
+  private rewardPanelUnusableSince: number | null = null
   private touchAimGfx: Phaser.GameObjects.Graphics | null = null
   private touchMove: { x: number; y: number } = { x: 0, y: 0 }
   private touchSkillAim: { x: number; y: number } | null = null
@@ -577,6 +579,7 @@ export class BattleScene extends Phaser.Scene {
     // 场景实例是复用的，字段必须在这里回到初始值 —— 漏了 `runEnded` 的话，
     // 重开的第二局一上来就"已经结算过"，结算界面再也不会出现。
     this.runEnded = false
+    this.rewardPanelUnusableSince = null
     this.sessionStarted = false
     this.settlementAdapter = null
     this.flow = null
@@ -1036,7 +1039,9 @@ export class BattleScene extends Phaser.Scene {
         // 不走闯关模式的出发准备三选一，所以这里不调 `offerOpeningTalent()`。
         this.startBossRushFloor()
       } else {
-        this.time.delayedCall(0,()=>this.session.offerOpeningTalent())
+        // 移动端开局会紧接着触发全屏/方向变化；晚一帧开面板，避免在视口还没
+        // 稳定时测量天赋面板。PC 仍是原来的 0 延迟。
+        this.time.delayedCall(isMobileLike() ? 180 : 0, () => this.session.offerOpeningTalent())
       }
     } catch (e) {
       this.showFatal(e)
@@ -1315,6 +1320,8 @@ export class BattleScene extends Phaser.Scene {
     if (this.flow?.phase === 'settlement') {
       this.session.player.draw()
       this.layoutHud()
+      // 结算后触摸按钮必须一起收起，否则会压在结算画面上。
+      this.updateTouchUi()
       return
     }
     this.driveGrab(delta)
@@ -3237,6 +3244,7 @@ ${detail}`)
 
   private updateTouchUi(): void {
     if (!this.touchControls) return
+    this.checkRewardPanelFallback()
     const playable = this.flow?.phase === 'playing' && !this.session.clock.paused && !this.elevatorPanel.visible
     this.touchControls.setGameplayVisible(playable)
     this.touchControls.setQteMode(this.grabbing)
@@ -3248,6 +3256,30 @@ ${detail}`)
       this.weaponChoiceMode = null
       this.touchControls.hideWeaponChoice()
     }
+  }
+
+  /**
+   * 任意一次 reward 暂停如果超过 2 秒仍看不到可用的天赋面板，就跳过这次奖励并恢复游戏。
+   * 覆盖开局天赋、房间天赋、BOSSRUSH 天赋；PC 不走触摸 HUD，不启用。
+   */
+  private checkRewardPanelFallback(): void {
+    if (!this.touchControls) return
+    if (!this.session.reasons.has('reward')) {
+      this.rewardPanelUnusableSince = null
+      return
+    }
+    if (this.rewardPanel?.isUsable) {
+      this.rewardPanelUnusableSince = null
+      return
+    }
+    const now = performance.now()
+    if (this.rewardPanelUnusableSince === null) {
+      this.rewardPanelUnusableSince = now
+      return
+    }
+    if (now - this.rewardPanelUnusableSince < 2000) return
+    this.rewardPanelUnusableSince = null
+    if (this.session.abortReward()) this.notice.setText('天赋面板未能显示，已跳过本次天赋')
   }
 
   /** 武器槽满时，移动端给两个可点的槽位按钮，替代键盘 1 / 2。 */
