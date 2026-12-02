@@ -38,6 +38,8 @@ import type { ProfileStorage } from './storage'
 import {
   PROFILE_BACKUP_KEY,
   PROFILE_STORAGE_KEY,
+  profileBackupKeyForAccount,
+  profileStorageKeyForAccount,
   type LoadOutcome,
   type ProfileData,
   type ProfileSelection,
@@ -70,8 +72,8 @@ export interface ProfileStoreOptions {
 
 export class ProfileStore {
   private readonly storage: ProfileStorage
-  private readonly key: string
-  private readonly backupKey: string
+  private key: string
+  private backupKey: string
   private readonly migrations: MigrationRegistry | undefined
 
   private current: ProfileData = createDefaultProfile()
@@ -131,6 +133,48 @@ export class ProfileStore {
     this.error = null
     if (result.outcome.status === 'migrated') this.writeCurrent()
     return this.finish(result.outcome)
+  }
+
+  /**
+   * 切换到某个账号的本地档（`null` = 访客档），并立即读一遍。
+   *
+   * 同一台设备上，账号 A 和账号 B 必须各有一份独立的 `ProfileData`。
+   * 11.29 的用户反馈「切换账号后金币互通」就是所有账号共用 `PROFILE_STORAGE_KEY`
+   * 造成的：退出登录只清了 token，没有换档。
+   *
+   * `migrateGuest`：第一次把访客档收编到账号时用。只有目标账号的 key
+   * **还不存在**才搬，搬完把访客档删掉 —— 否则下一个账号登录时会再捡到
+   * 同一份金币，这正是要修的 bug。搬失败（存储不可用）不阻塞登录：
+   * 账号按新档开始，后面的云存档仍会尝试拉回进度。
+   */
+  switchAccount(
+    accountKey: string | null,
+    options: { migrateGuest?: boolean } = {},
+  ): LoadOutcome {
+    const nextKey = profileStorageKeyForAccount(accountKey)
+    if (nextKey === this.key) return this.outcome
+    if (accountKey !== null && options.migrateGuest === true) {
+      this.claimGuestProfile(nextKey)
+    }
+    this.key = nextKey
+    this.backupKey = profileBackupKeyForAccount(accountKey)
+    this.current = createDefaultProfile()
+    this.outcome = { status: 'fresh' }
+    this.error = null
+    return this.load()
+  }
+
+  /** 把访客档原样交给账号；账号已经有档时不覆盖，也不动访客档。 */
+  private claimGuestProfile(accountKey: string): void {
+    try {
+      const guest = this.storage.read(PROFILE_STORAGE_KEY)
+      if (guest === null) return
+      if (this.storage.read(accountKey) !== null) return
+      this.storage.write(accountKey, guest)
+      this.storage.remove(PROFILE_STORAGE_KEY)
+    } catch {
+      // 存储不可用：不迁移，账号从新档开始。这不是数据损坏，别把登录拖死。
+    }
   }
 
   /** 当前档。**只读约定** —— 要改走 `update()`，否则改动不会落盘。 */

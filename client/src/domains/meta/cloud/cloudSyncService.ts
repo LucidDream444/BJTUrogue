@@ -5,7 +5,7 @@
  * 登录后会自动订阅 store 的 `saved` 事件做异步上传(战斗结算落盘后触发)。
  * 账号名(accountKey)与 token 一起持久化,刷新页面后能自动恢复会话。
  */
-import { getOrCreateAnonId } from '../net/anonId'
+import { clearAnonId, getOrCreateAnonId, rotateAnonId } from '../net/anonId'
 import type { ProfileStore } from '../profile/ProfileStore'
 import { LocalStorageProfileStorage } from '../profile/storage'
 import { apiUrl, HttpError, jsonRequest, type FetchLike } from './api'
@@ -56,8 +56,12 @@ export class CloudSyncService {
       }
     }
     // 刷新后 token 还在 → 恢复账号名并重建协调器。
+    // 先切到该账号自己的本地档：刷新页面不能把上一个账号的金币带进来。
     const restored = this.readAccount()
-    if (this.auth.isLoggedIn && restored) this.attach(restored)
+    if (this.auth.isLoggedIn && restored) {
+      this.store.switchAccount(restored, { migrateGuest: true })
+      this.attach(restored)
+    }
   }
 
   get isLoggedIn(): boolean {
@@ -76,13 +80,13 @@ export class CloudSyncService {
   async register(username: string, password: string): Promise<void> {
     await this.auth.register(username, password)
     this.persistAccount(username)
-    this.attach(username)
+    this.enterAccount(username, true)
   }
 
   async login(username: string, password: string): Promise<void> {
     await this.auth.login(username, password)
     this.persistAccount(username)
-    this.attach(username)
+    this.enterAccount(username, true)
   }
 
   logout(): void {
@@ -93,6 +97,22 @@ export class CloudSyncService {
       // 忽略
     }
     this.detach()
+    // 退出后回到访客档；同时换掉设备匿名身份，避免下一个账号继续使用
+    // 上一个账号已经 claim 过的 anon_id（否则排行榜会把成绩记到旧账号）。
+    clearAnonId(this.storage)
+    this.store.switchAccount(null)
+  }
+
+  /**
+   * 进入某个账号的本地档再挂云同步。
+   *
+   * `migrateGuest` 只在设备上第一次登录时生效：把访客档交给该账号并删除访客档，
+   * 之后同一台设备上的其他账号就看不到这份进度了。
+   */
+  private enterAccount(username: string, migrateGuest: boolean): void {
+    this.detach()
+    this.store.switchAccount(username, { migrateGuest })
+    this.attach(username)
   }
 
   /** 场景关闭时退订；**不清 token / 账号**，下次进入场景还能恢复登录。 */
@@ -138,18 +158,26 @@ export class CloudSyncService {
   /** 把本设备的匿名 ID 绑到当前账号，让排行榜/反馈显示真实用户名。 */
   private claimAnonId(): void {
     if (!this.auth.isLoggedIn) return
-    const anonId = getOrCreateAnonId(this.storage)
-    const request = (): Promise<unknown> =>
-      jsonRequest(this.fetchImpl, apiUrl('auth/claim/'), {
-        method: 'POST',
-        token: this.auth.accessToken,
-        body: { anon_id: anonId },
-      })
-    void request().catch(async (err: unknown) => {
-      if (err instanceof HttpError && err.status === 401 && (await this.auth.refresh())) {
-        await request().catch(() => {})
+    const attempt = async (anonId: string, canRotate: boolean): Promise<void> => {
+      try {
+        await jsonRequest(this.fetchImpl, apiUrl('auth/claim/'), {
+          method: 'POST',
+          token: this.auth.accessToken,
+          body: { anon_id: anonId },
+        })
+      } catch (err) {
+        if (err instanceof HttpError && err.status === 401 && (await this.auth.refresh())) {
+          await attempt(anonId, canRotate)
+          return
+        }
+        // 409：这个 anon_id 已属于别的账号（同一台设备切换账号）。
+        // 换一个新的匿名身份再绑一次，否则新账号的反馈/成绩会记到旧账号名下。
+        if (canRotate && err instanceof HttpError && err.status === 409) {
+          await attempt(rotateAnonId(this.storage), false)
+        }
       }
-    })
+    }
+    void attempt(getOrCreateAnonId(this.storage), true)
   }
 
   private attach(username: string): void {

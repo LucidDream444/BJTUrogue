@@ -304,7 +304,11 @@ export class MainMenuScene extends Phaser.Scene {
     this.cloudSync = new CloudSyncService(this.store)
     this.disposeCloudAuth = mountCloudAuthOverlay(
       this.cloudSync,
-      () => this.refreshAdminEntry(),
+      () => {
+        // 登录/退出会切换本地档（账号档 ↔ 访客档），金币和角色摘要要跟着刷新。
+        this.refresh()
+        this.refreshAdminEntry()
+      },
       {
         initialLocalMode: this.registry.get(LOCAL_PLAY_REGISTRY_KEY) === true,
         onLocalModeChange: (active) => {

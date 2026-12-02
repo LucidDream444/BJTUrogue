@@ -44,7 +44,10 @@ export class ArchiveUI {
     this.label(127, 30, '课后勇者', 32, A.paper, undefined, true)
     this.label(129, 70, 'AFTER SCHOOL HERO', 10, A.energy).setLetterSpacing(2)
     this.label(735, 48, '校园  /  梦境  /  冒险', 15, A.muted).setLetterSpacing(3)
-    this.button(1415, 58, 218, 42, closeLabel, onClose)
+    // 战斗中的图鉴关闭键是「继续战斗 ×」：它是暂停界面唯一的出口，
+    // 不能和普通次级按钮一样是纸色底。用户 11.30 反馈「右上角返回继续战斗的
+    // 标识不明显」，这里用主按钮的钴蓝底和标题字号，颜色与尺寸一起提上来。
+    this.button(1415, 58, 218, 42, closeLabel, onClose, /继续战斗/.test(closeLabel))
     if (featured) {
       this.art('campus-photo', 1110, 163, 445, 170).setAlpha(.23).setAngle(-4)
       this.halftone(1370, 130, 140, 126, .25)

@@ -25,7 +25,12 @@ import {
 } from './migrate'
 import { ProfileStore } from './ProfileStore'
 import { MemoryProfileStorage, type ProfileStorage } from './storage'
-import { PROFILE_BACKUP_KEY, PROFILE_SCHEMA_VERSION, PROFILE_STORAGE_KEY } from './types'
+import {
+  PROFILE_BACKUP_KEY,
+  PROFILE_SCHEMA_VERSION,
+  PROFILE_STORAGE_KEY,
+  profileStorageKeyForAccount,
+} from './types'
 
 /** 一个"某一边一定炸"的后端，用来验存储不可用时的行为。 */
 class ThrowingStorage implements ProfileStorage {
@@ -537,5 +542,62 @@ describe('显示模式', () => {
 
     expect(store.syncDisplayMode(true)).toBe(true)
     expect(store.profile.revision).toBe(1)
+  })
+})
+
+describe('账号切换：本地档必须互相隔离（11.29 用户报的「金币互通」）', () => {
+  it('账号 A / B / 访客各用一份档，金币不串', () => {
+    const guest = createDefaultProfile()
+    guest.currency.coins = 100
+    const storage = new MemoryProfileStorage({
+      [PROFILE_STORAGE_KEY]: JSON.stringify(guest),
+    })
+    const store = new ProfileStore({ storage })
+    store.load()
+
+    // 第一次登录：访客档被收编到 A，并把访客 key 删掉。
+    store.switchAccount('alice', { migrateGuest: true })
+    expect(store.profile.currency.coins).toBe(100)
+    expect(storage.read(PROFILE_STORAGE_KEY)).toBeNull()
+    store.update((p) => void (p.currency.coins = 200))
+
+    // 同一台设备换 B：B 看不到 A 的 200。
+    store.switchAccount('bob')
+    expect(store.profile.currency.coins).toBe(0)
+    store.update((p) => void (p.currency.coins = 50))
+
+    // 换回 A：A 的档还在；B 的 50 不会覆盖它。
+    store.switchAccount('alice')
+    expect(store.profile.currency.coins).toBe(200)
+
+    // 退出到访客：访客档在 A 登录时已经交给 A，退出后是全新档。
+    store.switchAccount(null)
+    expect(store.profile.currency.coins).toBe(0)
+  })
+
+  it('账号名里的特殊字符不会把两个账号拼到同一个 key', () => {
+    const a = profileStorageKeyForAccount('a:b')
+    const b = profileStorageKeyForAccount('a%3Ab')
+    expect(a).not.toBe(b)
+    expect(profileStorageKeyForAccount('  ')).toBe(PROFILE_STORAGE_KEY)
+    expect(profileStorageKeyForAccount(null)).toBe(PROFILE_STORAGE_KEY)
+  })
+
+  it('账号已经有本地档时，访客迁移不覆盖它', () => {
+    const accountKey = profileStorageKeyForAccount('alice')
+    const account = createDefaultProfile()
+    account.currency.coins = 7
+    const guest = createDefaultProfile()
+    guest.currency.coins = 100
+    const storage = new MemoryProfileStorage({
+      [accountKey]: JSON.stringify(account),
+      [PROFILE_STORAGE_KEY]: JSON.stringify(guest),
+    })
+    const store = new ProfileStore({ storage })
+    store.load()
+    store.switchAccount('alice', { migrateGuest: true })
+    expect(store.profile.currency.coins).toBe(7)
+    // 访客档没被搬走，也没被删：它仍属于本地模式。
+    expect(storage.read(PROFILE_STORAGE_KEY)).not.toBeNull()
   })
 })
