@@ -54,14 +54,14 @@
 
 ### 1.4日志证据
 
-`C:/bjtu/server/logs/waitress-deploy.log`与`waitress-err.log`共记录到：
+`C:/bjtu/server/logs/waitress-deploy.log`（主）与`waitress-err.log`、`mobile-err.log`共记录到：
 
 |日志特征|次数|判读|
 |---|---|---|
-|`Conflict: /api/auth/claim/`|26|同一设备切换账号后旧`anon_id`仍被复用，是BUG-03的直接证据|
-|`Not Found: /assets/ui/generated/ui-upgrade-flat.png`|24|清单里声明了真实资源但文件从未交付，是BUG-09的直接证据|
-|`Forbidden: /api/auth/admin-session/`|93|普通账号登录后探测管理员会话，403是预期行为，不是BUG|
-|`Not Found/Unauthorized: /api/profile/save/`|11/若干|旧构建或过期token的请求；当前服务端路由存在，不是当前版本BUG|
+|`Conflict: /api/auth/claim/`|26+|同一设备切换账号后旧`anon_id`仍被复用，是BUG-03的直接证据|
+|`Not Found: /assets/ui/generated/ui-upgrade-flat.png`|24+|清单里声明了真实资源但文件从未交付，是BUG-09的直接证据|
+|`Forbidden: /api/auth/admin-session/`|93+|普通账号登录后探测管理员会话，403是预期行为，不是BUG|
+|`Not Found/Unauthorized: /api/profile/save/`|11+/若干|旧构建或过期token的请求；当前服务端路由存在，不是当前版本BUG|
 |`Requested Range Not Satisfiable`|多条|浏览器对小静态文件的Range请求回退，不影响游戏|
 
 结论：运营期确实收到了玩家反馈、产生了真实账号与成绩数据，并且日志能定位到具体缺陷，满足“客观证据证明实际运营”的要求。
@@ -166,7 +166,7 @@
 
 - 工单`59fc8b00e2fd4329b119da72988d5ccc`，创建于2026-11-29 10:39:19，提交者用户名已脱敏为`166****2245`，分类`save`，严重度`critical`，状态`submitted`。
 - 描述：“同一台设备如果切换账号，账号数据会互通，如金币”；复现步骤：“切换账号就可看到”。
-- `waitress-deploy.log`出现26次`Conflict: /api/auth/claim/`。服务端在`anon_id`已属于其他账号时返回409，说明同一设备的旧匿名身份在换账号后仍被复用。
+- `waitress-deploy.log`出现26次以上`Conflict: /api/auth/claim/`。服务端在`anon_id`已属于其他账号时返回409，说明同一设备的旧匿名身份在换账号后仍被复用。
 - 生产库有31个设备匿名档对应23个账号；账号`localdemo11291545`有6个匿名档，说明同一账号/设备反复登录确实产生过多个身份。
 
 **产生原因**
@@ -389,7 +389,7 @@ PC端演奏家大鹅释放技能时有音游式节拍条；移动端没有，玩
 
 **证据**
 
-- `waitress-deploy.log`中`Not Found: /assets/ui/generated/ui-upgrade-flat.png`出现24次；`waitress-err.log`6次；`mobile-err.log`4次。
+- `waitress-deploy.log`中`Not Found: /assets/ui/generated/ui-upgrade-flat.png`出现24次以上；`waitress-err.log`6次；`mobile-err.log`4次。
 - `assetManifest.ts`里该条目为`placeholder:false`，但`client/public/assets/ui/generated/`没有这个文件，代码里也没有任何地方引用`GENERATED_UI_ART.upgradeFlat`。
 
 **产生原因**
@@ -416,6 +416,8 @@ PC端演奏家大鹅释放技能时有音游式节拍条；移动端没有，玩
 本次修复。资源清单的`placeholder`字段必须和实际交付状态一致；否则“能跑”会掩盖持续的404。
 
 ## 四、测试用例与复现步骤
+
+BUG-01、BUG-02、BUG-05、BUG-06在git历史里已有调试记录或白箱场子；BUG-03、BUG-04、BUG-07、BUG-09没有既有debug记录，以下测试用例为本次补写。
 
 ### 4.1自动化与白箱测试
 
