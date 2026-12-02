@@ -46,6 +46,14 @@ export class TouchControls {
   private readonly rotateLayer: HTMLDivElement
   private readonly weaponChoice: HTMLDivElement
   private weaponChoiceSignature = ''
+  private readonly performancePanel: HTMLDivElement
+  private readonly performanceTitle: HTMLDivElement
+  private readonly performanceMana: HTMLDivElement
+  private readonly performanceTrack: HTMLDivElement
+  private readonly performanceBeat: HTMLDivElement
+  private readonly performanceTarget: HTMLDivElement
+  private readonly performanceStacks: HTMLDivElement
+  private readonly performanceHint: HTMLDivElement
   private joystick: JoystickState | null = null
   private attackPointer: number | null = null
   private attackOrigin: { x: number; y: number } | null = null
@@ -120,6 +128,49 @@ export class TouchControls {
       'background:rgba(10,18,28,.94);border:1px solid rgba(255,213,138,.75);border-radius:8px;' +
       'color:#ffe8a3;font:11px/1.4 system-ui,sans-serif;pointer-events:auto;touch-action:none'
     this.root.append(this.weaponChoice)
+
+    this.performancePanel = document.createElement('div')
+    this.performancePanel.style.cssText =
+      'position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);' +
+      'transform:translateX(-50%);width:min(380px,calc(100vw - 360px));display:none;' +
+      'flex-direction:column;gap:3px;padding:5px 8px;box-sizing:border-box;' +
+      'background:rgba(8,14,20,.30);border:1px solid rgba(123,199,232,.35);border-radius:6px;' +
+      'color:#edf7ff;font:10px/1.35 system-ui,sans-serif;pointer-events:none;touch-action:none;' +
+      'text-shadow:0 1px 2px #000'
+    const perfHead = document.createElement('div')
+    perfHead.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:8px'
+    this.performanceTitle = document.createElement('div')
+    this.performanceTitle.textContent = '演奏中 · 技能键结束'
+    this.performanceTitle.style.cssText = 'font:600 10px system-ui,sans-serif;color:#ffe8a3'
+    this.performanceMana = document.createElement('div')
+    this.performanceMana.style.cssText = 'color:#9bc8dd;white-space:nowrap;font-size:9px'
+    perfHead.append(this.performanceTitle, this.performanceMana)
+    this.performanceTrack = document.createElement('div')
+    this.performanceTrack.style.cssText =
+      'position:relative;height:7px;border-radius:4px;background:rgba(39,56,70,.72);' +
+      'box-shadow:inset 0 0 0 1px rgba(123,199,232,.22)'
+    this.performanceTarget = document.createElement('div')
+    this.performanceTarget.style.cssText =
+      'position:absolute;right:3px;top:50%;width:10px;height:10px;margin-top:-5px;' +
+      'border-radius:50%;border:1.5px solid #ffdf8b;box-sizing:border-box'
+    this.performanceBeat = document.createElement('div')
+    this.performanceBeat.style.cssText =
+      'position:absolute;top:50%;left:8px;width:10px;height:10px;margin-top:-5px;' +
+      'border-radius:50%;background:#ffdf8b;transform:translateX(-50%);' +
+      'box-shadow:0 0 8px rgba(255,223,139,.5)'
+    this.performanceTrack.append(this.performanceTarget, this.performanceBeat)
+    this.performanceStacks = document.createElement('div')
+    this.performanceStacks.style.cssText = 'display:flex;gap:10px;color:#d7e4ec;font-size:9px'
+    this.performanceHint = document.createElement('div')
+    this.performanceHint.textContent = '攻击键红歌 · 互动键蓝歌 · 重合时命中'
+    this.performanceHint.style.cssText = 'display:none;color:#9bc8dd;font-size:8px'
+    this.performancePanel.append(
+      perfHead,
+      this.performanceTrack,
+      this.performanceStacks,
+      this.performanceHint,
+    )
+    this.root.append(this.performancePanel)
     this.syncOrientation()
     window.addEventListener('resize', this.syncOrientation)
     window.addEventListener('orientationchange', this.syncOrientation)
@@ -156,6 +207,39 @@ export class TouchControls {
     this.interact.textContent = active ? '蓝歌' : '互动'
     this.interact.style.background = active ? '#2c5d9d' : '#2f6a5a'
     this.syncSkillButton()
+  }
+
+  /** 演奏节拍条：移动端没有 PC 的 SkillHud 演奏面板，这里补一条。 */
+  setPerformanceSnapshot(
+    snapshot: {
+      beatProgress: number
+      onBeat: boolean
+      redStacks: number
+      blueStacks: number
+      maxStacks: number
+      redRemainingMs: number
+      blueRemainingMs: number
+    } | null,
+    mana?: { current: number; maximum: number; songCost: number },
+  ): void {
+    if (!snapshot) {
+      this.performancePanel.style.display = 'none'
+      return
+    }
+    this.performancePanel.style.display = 'flex'
+    this.performanceMana.textContent = mana
+      ? `魔力 ${Math.ceil(mana.current)}/${Math.ceil(mana.maximum)} · 每首 ${mana.songCost}`
+      : ''
+    const timer = (ms: number): string => (ms > 0 ? ` ${Math.ceil(ms / 1000)}s` : '')
+    this.performanceStacks.textContent =
+      `红 ${snapshot.redStacks}/${snapshot.maxStacks}${timer(snapshot.redRemainingMs)} · ` +
+      `蓝 ${snapshot.blueStacks}/${snapshot.maxStacks}${timer(snapshot.blueRemainingMs)}`
+    const width = Math.max(16, this.performanceTrack.clientWidth)
+    const progress = Math.max(0, Math.min(1, snapshot.beatProgress))
+    this.performanceBeat.style.left = `${8 + (width - 16) * progress}px`
+    this.performanceBeat.style.background = snapshot.onBeat ? '#fff3ba' : '#ffdf8b'
+    this.performanceTarget.style.borderWidth = snapshot.onBeat ? '2.5px' : '1.5px'
+    this.performanceTitle.textContent = snapshot.onBeat ? '演奏中 · 命中窗口！' : '演奏中 · 技能键结束'
   }
 
   /** 奕川放置棋子时提示技能键当前状态。 */
