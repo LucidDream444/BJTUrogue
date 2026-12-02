@@ -5,6 +5,7 @@
  */
 import { isMobileLike } from '@/core/mobileShell'
 import type { CloudSyncService } from './cloudSyncService'
+import { recordGuestLoginClick } from './guestLoginTelemetry'
 
 export interface LocalPlayOptions {
   initialLocalMode?: boolean
@@ -189,6 +190,8 @@ export function mountCloudAuthOverlay(
     void run('登录', () => cloud.login(username.value.trim(), password.value))
   }
   localBtn.onclick = () => {
+    // 先放行本地游玩，再异步记一次点击；网络失败不能挡住按钮。
+    recordGuestLoginClick()
     setLocalMode(true)
     status.textContent = ''
     refresh()

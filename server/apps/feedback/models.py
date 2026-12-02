@@ -50,6 +50,7 @@ class FeedbackTicket(models.Model):
     repro_steps = models.TextField("复现步骤", blank=True)
     client_version = models.CharField("客户端版本", max_length=32)
     client_platform = models.CharField("客户端平台", max_length=64, blank=True)
+    guest_submitted = models.BooleanField("游客提交", default=False)
     attachment = models.FileField("附件", upload_to="feedback/%Y/%m/", blank=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
