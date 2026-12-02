@@ -63,6 +63,7 @@ export class TouchControls {
   private skillDragging = false
   private placing = false
   private performing = false
+  private performanceFeedback: { hit: boolean; until: number } | null = null
 
   constructor(private readonly host: TouchControlsHost) {
     this.root = document.createElement('div')
@@ -224,6 +225,7 @@ export class TouchControls {
   ): void {
     if (!snapshot) {
       this.performancePanel.style.display = 'none'
+      this.performanceFeedback = null
       return
     }
     this.performancePanel.style.display = 'flex'
@@ -236,10 +238,51 @@ export class TouchControls {
       `蓝 ${snapshot.blueStacks}/${snapshot.maxStacks}${timer(snapshot.blueRemainingMs)}`
     const width = Math.max(16, this.performanceTrack.clientWidth)
     const progress = Math.max(0, Math.min(1, snapshot.beatProgress))
+    this.performanceTitle.textContent = '演奏中 · 技能键结束'
+    this.performanceTitle.style.color = '#ffe8a3'
+    const now = performance.now()
+    if (this.performanceFeedback && now >= this.performanceFeedback.until)
+      this.performanceFeedback = null
+    const feedback = this.performanceFeedback
+    this.performanceTrack.style.background =
+      feedback?.hit === true
+        ? 'rgba(70,200,125,.52)'
+        : feedback?.hit === false
+          ? 'rgba(120,128,140,.45)'
+          : 'rgba(39,56,70,.72)'
+    this.performancePanel.style.borderColor =
+      feedback?.hit === true
+        ? 'rgba(110,240,160,.85)'
+        : feedback?.hit === false
+          ? 'rgba(160,170,185,.55)'
+          : 'rgba(123,199,232,.35)'
     this.performanceBeat.style.left = `${8 + (width - 16) * progress}px`
-    this.performanceBeat.style.background = snapshot.onBeat ? '#fff3ba' : '#ffdf8b'
+    this.performanceBeat.style.background = feedback
+      ? feedback.hit
+        ? '#6cf0a2'
+        : '#9aa4b2'
+      : snapshot.onBeat
+        ? '#fff3ba'
+        : '#ffdf8b'
+    this.performanceTarget.style.borderColor =
+      feedback?.hit === true ? '#6cf0a2' : feedback?.hit === false ? '#9aa4b2' : '#ffdf8b'
     this.performanceTarget.style.borderWidth = snapshot.onBeat ? '2.5px' : '1.5px'
-    this.performanceTitle.textContent = snapshot.onBeat ? '演奏中 · 命中窗口！' : '演奏中 · 技能键结束'
+  }
+
+  /**
+   * 只在真正按下并结算后闪一次颜色：绿色=命中，灰色=没命中。
+   * 不再用持续文字提示，避免把“处于命中窗口”误读成“已经命中”。
+   */
+  flashPerformanceFeedback(hit: boolean): void {
+    this.performanceFeedback = { hit, until: performance.now() + 450 }
+    this.performanceTrack.style.background = hit
+      ? 'rgba(70,200,125,.52)'
+      : 'rgba(120,128,140,.45)'
+    this.performancePanel.style.borderColor = hit
+      ? 'rgba(110,240,160,.85)'
+      : 'rgba(160,170,185,.55)'
+    this.performanceBeat.style.background = hit ? '#6cf0a2' : '#9aa4b2'
+    this.performanceTarget.style.borderColor = hit ? '#6cf0a2' : '#9aa4b2'
   }
 
   /** 奕川放置棋子时提示技能键当前状态。 */

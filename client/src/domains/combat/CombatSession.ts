@@ -36,7 +36,7 @@ import {
 import type { CombatEvents } from './events'
 import { CharacterSkill, type SkillStatus } from './CharacterSkill'
 import type { MovementVector } from './MovementForces'
-import type { SongColor } from './GoosePerformance'
+import type { SongColor, SongEffect } from './GoosePerformance'
 export type PauseReason =
   | 'user'
   | 'hidden'
@@ -894,12 +894,16 @@ export class CombatSession {
     return activated
   }
   playPerformanceSong(color: SongColor): boolean {
-    if (this.bossMovementLocked() || this.clock.paused || this.clock.frozen) return false
-    const result = this.skill?.playSong(color)
-    const played = result !== null && result !== undefined
-    if (played) this.talentCombat.skill(this.aim)
+    return this.playPerformanceSongEffect(color) !== null
+  }
+
+  /** 触摸端需要知道这一下是否踩中节拍，用来显示一次性的命中/未命中反馈。 */
+  playPerformanceSongEffect(color: SongColor): SongEffect | null {
+    if (this.bossMovementLocked() || this.clock.paused || this.clock.frozen) return null
+    const result = this.skill?.playSong(color) ?? null
+    if (result) this.talentCombat.skill(this.aim)
     this.audio.setPerformanceActive(this.skill?.isPerforming() === true)
-    return played
+    return result
   }
   isPerforming(): boolean {
     return this.skill?.isPerforming() ?? false

@@ -3326,7 +3326,8 @@ ${detail}`)
 
   private touchAttackDown(): void {
     if (this.session.isPerforming()) {
-      this.session.playPerformanceSong('red')
+      const effect = this.session.playPerformanceSongEffect('red')
+      if (effect) this.touchControls?.flashPerformanceFeedback(effect.onBeat)
       return
     }
     if (this.session.clock.paused || this.flow?.phase !== 'playing') return
@@ -3392,7 +3393,8 @@ ${detail}`)
     if (this.encounterCodex?.isOpen || this.grabbing) return
     if (this.flow?.phase !== 'playing' || this.session.clock.paused) return
     if (this.session.isPerforming()) {
-      this.session.playPerformanceSong('blue')
+      const effect = this.session.playPerformanceSongEffect('blue')
+      if (effect) this.touchControls?.flashPerformanceFeedback(effect.onBeat)
       return
     }
     // 槽位已满时不再用互动键取消：改由屏幕上的槽位按钮选择替换/取消。
