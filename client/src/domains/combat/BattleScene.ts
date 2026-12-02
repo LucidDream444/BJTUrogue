@@ -3251,6 +3251,11 @@ ${detail}`)
     this.touchControls.setPlacingMode(this.session.skillIsPlacing())
     // 演奏模式最后设置：它会覆盖技能键文案为“结束”，不能被 placing 的“技能”冲掉。
     this.touchControls.setPerformanceMode(this.session.isPerforming())
+    const skillStatus = this.session.skillStatus()
+    this.touchControls.setPerformanceSnapshot(
+      playable && skillStatus?.performance?.active ? skillStatus.performance : null,
+      skillStatus?.performanceMana,
+    )
     if (playable) this.syncWeaponChoicePanel()
     else {
       this.weaponChoiceMode = null
