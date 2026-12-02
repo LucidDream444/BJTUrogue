@@ -42,6 +42,15 @@ export class RewardPanel {
     document.addEventListener('keydown',this.onKey,true)
     this.off.push(session.bus.on('reward_offered',(event)=>this.show(event.roomId)),session.bus.on('reward_finished',()=>this.hide()))
   }
+  /** 面板不仅在 DOM 里，而且真的占了一块可点的区域；用于暂停态兜底。 */
+  get isUsable():boolean{
+    if(this.root.hidden) return false
+    const sheet=this.root.querySelector<HTMLElement>('.tr-sheet')
+    if(!sheet) return false
+    const rect=sheet.getBoundingClientRect()
+    return rect.width > 20 && rect.height > 20
+  }
+
   private select(id:string):void{
     if(this.locked||this.activeRoom===null||this.session.rewards.roomId!==this.activeRoom)return
     this.locked=true

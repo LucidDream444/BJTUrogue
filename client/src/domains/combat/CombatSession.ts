@@ -969,6 +969,12 @@ export class CombatSession {
   }
   setTalentFloor(layer:number,finale=false):void{this.talentLayer=layer;this.talentFinale=finale;this.talents.inCombat=false}
   beginTalentRoom(roomId:string,boss=false):void{this.talentBoss=boss;this.talentCombat.beginRoom(this.talentLayer+':'+(this.talentFinale?'finale:':'main:')+roomId)}
+  /** 面板未能显示时的兜底：清掉 reward 暂停并结束本次选择，避免永久冻结。 */
+  abortReward():boolean{
+    if(!this.reasons.has('reward')||this.rewardHost===null)return false
+    this.finishTalentOffer()
+    return true
+  }
   offerOpeningTalent():void{
     if(!this.cfg.talents||this.talents.claimed('opening')||this.rewards.roomId!==null)return
     this.rewardBossRush=false
