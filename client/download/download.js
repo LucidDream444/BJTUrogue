@@ -44,7 +44,7 @@ fetch('./api/release/client/', { cache: 'no-store' }).then(response => { if (!re
 if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(registrations => {
   for (const registration of registrations) {
     const worker = registration.active || registration.waiting || registration.installing
-    if (worker && new URL(worker.scriptURL).pathname === '/sw.js') void registration.unregister()
+    if (worker && worker.scriptURL === new URL('./sw.js', window.location.href).href) void registration.unregister()
   }
 })
 if ('caches' in window) caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('bjtu-game-assets-')).map(key => caches.delete(key))))
