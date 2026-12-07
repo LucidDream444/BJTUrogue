@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#142038">
+  <title>课后勇者 · 下载客户端</title>
+  <style>
+    :root{color-scheme:dark;--ink:#f2efdf;--muted:#adb8cb;--gold:#d9be7c;--panel:#142139}*{box-sizing:border-box}body{margin:0;background:#0c1424;color:var(--ink);font:16px/1.8 system-ui,"Microsoft YaHei",sans-serif}a{color:inherit}main{max-width:1160px;margin:auto;padding:38px 32px 60px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #d9be7c45;padding-bottom:18px}.brand{font-family:Georgia,"Songti SC",serif;font-size:23px;letter-spacing:4px}.edition{color:var(--gold);font:11px/1.4 system-ui;letter-spacing:3px}.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:50px;padding:68px 0 46px;align-items:center}.eyebrow{font-size:12px;letter-spacing:5px;color:var(--gold)}h1{font:clamp(38px,5vw,64px)/1.2 Georgia,"Songti SC",serif;letter-spacing:3px;margin:20px 0}p{color:var(--muted)}.art{width:100%;aspect-ratio:1.75;object-fit:cover;border:1px solid #d9be7c66;border-radius:4px;box-shadow:15px 15px 0 #142139}.downloads{display:grid;grid-template-columns:1fr 1fr;gap:20px}.card{background:var(--panel);border:1px solid #a1b0cb36;border-radius:10px;padding:27px}.card h2{margin:0;font-size:23px;font-weight:600}.platform{font-size:11px;letter-spacing:2px;color:var(--gold)}.download,button{display:inline-block;border:1px solid var(--gold);border-radius:6px;padding:11px 22px;background:var(--gold);color:#132038;font:600 15px system-ui;text-decoration:none;cursor:pointer}.download[aria-disabled=true]{opacity:.5;pointer-events:none}.card p{font-size:14px;margin:12px 0 20px}.details{display:grid;grid-template-columns:1fr 1fr;gap:38px;margin-top:36px}.details section{border-top:1px solid #a1b0cb36;padding-top:20px}h3{font-size:17px}small{display:block;color:var(--muted);font-size:12px}.secondary{background:transparent;color:var(--gold)}select{max-width:100%;padding:10px;border:1px solid #a1b0cb66;border-radius:5px;background:#142139;color:var(--ink);margin-bottom:12px}footer{margin-top:50px;font-size:12px;color:#96a3ba;border-top:1px solid #a1b0cb36;padding-top:20px}.version{color:var(--gold)}#message{min-height:28px}a:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid white;outline-offset:4px}@media(max-width:720px){main{padding:22px 20px 40px}.hero{grid-template-columns:1fr;padding:35px 0;gap:24px}.hero .art{max-height:230px}.downloads,.details{grid-template-columns:1fr}.brand{font-size:18px}.edition{font-size:9px}h1{font-size:39px}.card{padding:22px}}
+  </style>
+</head>
+<body>
+<main>
+  <header><span class="brand">课后勇者</span><span class="edition">AFTER SCHOOL HERO<br>异次元校园</span></header>
+  <div class="hero"><div><span class="eyebrow">下课之后 · 冒险继续</span><h1>把校园冒险<br>带在身边。</h1><p>下载完整游戏，随时进入异次元校园。<br>美术、音效与关卡配置随包保存，断网也能继续冒险。</p><span class="version" id="version">正在获取发布版本…</span></div><img class="art" src="cover.png" alt="课后勇者校园冒险插画"></div>
+  <div class="downloads">
+    <section class="card"><span class="platform">DESKTOP / WINDOWS</span><h2>在电脑上出发</h2><p>Windows 10 / 11 · 64 位<br>ZIP 解压后运行 BJTUrogue.exe，键鼠操作。</p><a class="download" id="windows-x64" aria-disabled="true">下载 Windows ZIP</a><small>升级可解压到新目录，本地进度保存在固定应用目录。</small></section>
+    <section class="card"><span class="platform">MOBILE / ANDROID</span><h2>把冒险装进口袋</h2><p>Android 7.0 及以上 · 横屏触控<br>安装 APK，使用摇杆与触屏按键游玩。</p><a class="download" id="android" aria-disabled="true">下载 Android APK</a><small>覆盖安装可保留进度；卸载或清除数据前请导出备份。</small></section>
+  </div>
+  <p id="message" role="status"></p>
+  <div class="details">
+    <section><h3>已有账号，直接继续</h3><p>原账号与密码继续使用。首次登录需要联网；已使用的账号离线时读取本机进度。联网后再尝试云同步，双方有新进度时会提示选择。</p><a id="notes" href="https://github.com/LucidDream444/BJTUrogue/releases" rel="noopener noreferrer">查看更新说明与校验和 ↗</a></section>
+    <section><h3>带走浏览器里的进度</h3><p>在原来玩游戏的浏览器和网址打开此页，导出本地进度，再到客户端菜单选择“导入进度”。导出文件只包含游戏进度，不含密码或登录令牌。</p><select id="profiles" aria-label="选择浏览器本地进度"></select><br><button class="secondary" id="export">导出浏览器进度</button><small id="migration"></small></section>
+  </div>
+  <footer>课后勇者：异次元校园 · 本地先保存，联网再同步。<br>游戏离线可用；登录、注册与正式上榜需要网络。Windows 当前版本未做代码签名。</footer>
+</main>
+<script src="download.js" defer></script>
+</body>
+</html>

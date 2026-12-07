@@ -25,7 +25,7 @@
 </head>
 <body>
   <h1>课后勇者 · 管理员看板</h1>
-  <p class="sub">当前登录：{{ request.user.username }} · <a href="/admin/logout-to-game/">退出并返回游戏</a></p>
+  <p class="sub">当前登录：{{ request.user.username }} · <a href="{% url 'logout-to-game' %}">退出并返回游戏</a></p>
 
   <p class="count">账号数量 <b>{{ user_count }}</b></p>
   <p class="count">历史游客设备 <b>{{ guest_player_count }}</b></p>
@@ -57,7 +57,7 @@
 
   <h2>BUG 日志</h2>
   <div class="toolbar">
-    <a href="/admin/dashboard/" class="{% if not selected_category %}current{% endif %}">全部（{{ ticket_count }}）</a>
+    <a href="{% url 'staff-dashboard' %}" class="{% if not selected_category %}current{% endif %}">全部（{{ ticket_count }}）</a>
     {% for c in categories %}
     <a href="?category={{ c.value }}" class="{% if selected_category == c.value %}current{% endif %}">{{ c.label }}（{{ c.count }}）</a>
     {% endfor %}

@@ -1,0 +1,7 @@
+{
+  "appId": "com.bjtu.rogue",
+  "appName": "课后勇者",
+  "webDir": "../dist-native",
+  "server": { "hostname": "localhost", "androidScheme": "https", "cleartext": false },
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false }
+}

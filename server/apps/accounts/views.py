@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model, login
+from django.urls import reverse
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied
@@ -32,7 +33,7 @@ class AdminSessionView(APIView):
             request.user,
             backend="django.contrib.auth.backends.ModelBackend",
         )
-        return Response({"url": "/admin/dashboard/"})
+        return Response({"url": reverse('staff-dashboard')})
 
 
 class ClaimView(APIView):
@@ -62,3 +63,12 @@ class ClaimView(APIView):
                 "telemetry_count": player.telemetry_events.count(),
             }
         )
+
+
+class CurrentAccountView(APIView):
+    """只读返回当前 JWT 对应账号的稳定标识。"""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"id": str(request.user.pk), "username": request.user.get_username()})

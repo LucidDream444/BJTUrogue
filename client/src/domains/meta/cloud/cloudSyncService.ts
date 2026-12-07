@@ -8,12 +8,16 @@
 import { clearAnonId, getOrCreateAnonId, rotateAnonId } from '../net/anonId'
 import type { ProfileStore } from '../profile/ProfileStore'
 import { LocalStorageProfileStorage } from '../profile/storage'
-import { apiUrl, HttpError, jsonRequest, type FetchLike } from './api'
+import { apiBase, apiUrl, HttpError, jsonRequest, type FetchLike } from './api'
 import { AuthSession, type AuthStorage } from './auth'
 import { CloudSyncCoordinator } from './coordinator'
 import { CloudSyncMetaStore } from './metadata'
 import { createHttpCloudSyncTransport } from './httpTransport'
 import type { CloudSyncRunResult } from './types'
+import { flushLocalData, isNativeClient } from '../platform/runtime'
+import { RetryGate } from './retry'
+import policy from '../platform/clientPolicy.json'
+import { ScoreQueue } from '../leaderboard/scoreQueue'
 
 const ACCOUNT_KEY = 'bjtu-rogue:auth:account'
 
@@ -26,6 +30,18 @@ export class CloudSyncService {
   private coordinator: CloudSyncCoordinator | null = null
   private accountKey: string | null = null
   private unsubscribe: (() => void) | null = null
+  private generation = 0
+  private identity: { schemaVersion: 1; id: string; username: string } | null = null
+  private syncGate: RetryGate<CloudSyncRunResult> | null = null
+  private verified = false
+  private readonly resultListeners = new Set<(result: CloudSyncRunResult) => void>()
+  subscribe(listener: (result: CloudSyncRunResult) => void): () => void {
+    this.resultListeners.add(listener)
+    return () => this.resultListeners.delete(listener)
+  }
+  private timer: ReturnType<typeof setInterval> | null = null
+  private readonly resume = (): void => { void this.syncGate?.trigger() }
+  private readonly manual = (): void => { void this.sync() }
 
   constructor(
     private readonly store: ProfileStore,
@@ -58,9 +74,14 @@ export class CloudSyncService {
     // 刷新后 token 还在 → 恢复账号名并重建协调器。
     // 先切到该账号自己的本地档：刷新页面不能把上一个账号的金币带进来。
     const restored = this.readAccount()
-    if (this.auth.isLoggedIn && restored) {
+    if (restored) {
       this.store.switchAccount(restored, { migrateGuest: true })
       this.attach(restored)
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', this.resume)
+      window.addEventListener('bjtu-resume', this.resume)
+      window.addEventListener('bjtu-sync', this.manual)
     }
   }
 
@@ -72,6 +93,15 @@ export class CloudSyncService {
     return this.accountKey
   }
 
+  get accountId(): string | null { return this.identity?.id ?? null }
+  async verifiedCredentials(): Promise<{ id: string; token: string } | null> {
+    if (!await this.verifyIdentity() || !this.auth.accessToken || !this.identity) return null
+    return { id: this.identity.id, token: this.auth.accessToken }
+  }
+  get connectionState(): 'offline' | 'online' | 'reauth-required' | 'guest' {
+    return this.accountKey && !this.auth.isLoggedIn ? 'reauth-required' : this.auth.connectionState
+  }
+
   /** 反馈等附加请求可复用当前游戏登录的 access token。 */
   get accessToken(): string | null {
     return this.auth.accessToken
@@ -81,12 +111,14 @@ export class CloudSyncService {
     await this.auth.register(username, password)
     this.persistAccount(username)
     this.enterAccount(username, true)
+    if (isNativeClient()) await this.verifyIdentity()
   }
 
   async login(username: string, password: string): Promise<void> {
     await this.auth.login(username, password)
     this.persistAccount(username)
     this.enterAccount(username, true)
+    if (isNativeClient()) await this.verifyIdentity()
   }
 
   logout(): void {
@@ -117,13 +149,46 @@ export class CloudSyncService {
 
   /** 场景关闭时退订；**不清 token / 账号**，下次进入场景还能恢复登录。 */
   dispose(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', this.resume)
+      window.removeEventListener('bjtu-resume', this.resume)
+      window.removeEventListener('bjtu-sync', this.manual)
+    }
     this.detach()
   }
 
   /** 立即同步一次。未登录返回 offline。 */
   async sync(): Promise<CloudSyncRunResult> {
     if (!this.coordinator) return { kind: 'offline', message: '未登录' }
-    return this.coordinator.sync()
+    if (!this.auth.isLoggedIn) return { kind: 'offline', message: '需要重新登录；本地进度可继续游玩' }
+    const result = await this.syncGate?.trigger(true)
+    return result ?? { kind: 'busy' }
+  }
+
+  async resolveConflict(choice: 'local' | 'cloud'): Promise<CloudSyncRunResult> {
+    if (!this.coordinator || !await this.verifyIdentity()) return { kind: 'offline', message: '需要先联网验证原账号' }
+    return this.coordinator.resolveConflict(choice)
+  }
+
+  private async verifyIdentity(): Promise<boolean> {
+    if (!this.auth.isLoggedIn || !this.accountKey) return false
+    const generation = this.generation
+    const request = () => jsonRequest<{ id: string; username: string }>(this.fetchImpl, apiUrl('auth/me/'), { method: 'GET', token: this.auth.accessToken })
+    try {
+      let account
+      try { account = await request() } catch (error) {
+        if (!(error instanceof HttpError) || error.status !== 401 || !await this.auth.refresh()) throw error
+        account = await request()
+      }
+      if (generation !== this.generation) return false
+      if (typeof account.id !== 'string' || account.username !== this.accountKey || (this.identity && this.identity.id !== account.id)) throw new Error('账号身份不一致，请重新登录')
+      this.identity = { schemaVersion: 1, ...account }
+      this.storage.write(`bjtu-rogue:identity:${encodeURIComponent(this.accountKey)}`, JSON.stringify(this.identity))
+      await flushLocalData()
+      this.verified = true
+      this.auth.markOnline()
+      return true
+    } catch { this.verified = false; this.auth.markOffline(); return false }
   }
 
   /**
@@ -131,6 +196,7 @@ export class CloudSyncService {
    * 非 staff、未登录或网络失败返回 null；普通玩家继续留在游戏里。
    */
   async openAdminSession(): Promise<string | null> {
+    if (isNativeClient()) return null
     if (!this.auth.isLoggedIn) return null
     const request = (): Promise<{ url?: unknown }> =>
       jsonRequest<{ url?: unknown }>(this.fetchImpl, apiUrl('auth/admin-session/'), {
@@ -181,7 +247,12 @@ export class CloudSyncService {
   }
 
   private attach(username: string): void {
+    const generation = ++this.generation
     this.accountKey = username
+    try {
+      const raw = this.storage.read(`bjtu-rogue:identity:${encodeURIComponent(username)}`)
+      this.identity = raw ? JSON.parse(raw) as typeof this.identity : null
+    } catch { this.identity = null }
     // 登录/恢复会话时把匿名 ID 绑到账号；失败只影响显示名，不影响游戏。
     this.claimAnonId()
     const metaStore = new CloudSyncMetaStore(this.storage, username)
@@ -191,21 +262,47 @@ export class CloudSyncService {
       store: this.store,
       metaStore,
       transport,
+      isCurrent: () => this.generation === generation,
+      flush: flushLocalData,
+      backupConflict: async (local, cloud) => {
+        this.storage.write(`bjtu-rogue:conflict:${encodeURIComponent(username)}:${Date.now()}`, JSON.stringify({ schemaVersion: 1, local, cloud }))
+        await flushLocalData()
+      },
     })
+    const coordinator = this.coordinator
+    this.syncGate = new RetryGate(async () => {
+      if (isNativeClient() && !await this.verifyIdentity()) return { kind: 'offline', message: '联网验证暂不可用，本地进度已保留' }
+      const result = await coordinator.sync()
+      if (this.generation === generation) for (const listener of this.resultListeners) listener(result)
+      if (this.generation === generation && this.verified && this.identity && this.auth.accessToken) {
+        await new ScoreQueue(this.storage, flushLocalData).drain(this.identity.id, this.auth.accessToken, apiBase(), this.fetchImpl, () => this.generation === generation)
+      }
+      return result
+    }, (result) => result.kind === 'offline', policy.retryDelayMs)
+    if (isNativeClient()) {
+      this.timer = setInterval(this.resume, policy.retryDelayMs[0])
+      queueMicrotask(this.resume)
+    }
     // 本地写盘成功后异步上传。结算走 `update()` 触发 `updated`,这里 fire-and-forget;
     // 指纹不含音量/显示模式,改设置不会产生无意义的云端上传(见 projection.syncFingerprint)。
     this.unsubscribe = this.store.subscribe((_profile, event) => {
       if ((event === 'updated' || event === 'saved') && this.coordinator) {
-        void this.coordinator.sync()
+        void this.syncGate?.trigger()
       }
     })
   }
 
   private detach(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+    this.generation++
     this.unsubscribe?.()
     this.unsubscribe = null
     this.coordinator = null
     this.accountKey = null
+    this.identity = null
+    this.verified = false
+    this.syncGate = null
   }
 
   private persistAccount(username: string): void {

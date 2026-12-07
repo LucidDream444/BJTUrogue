@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Player
-from apps.accounts.services import ClaimConflictError, ClaimService, InvalidAnonIdError
+from apps.accounts.services import ClaimConflictError, ClaimService, InvalidAnonIdError, submission_player
 from apps.cloudsave.models import CloudSave
 from apps.telemetry.services import guest_login_stats
 
@@ -28,8 +28,9 @@ class FeedbackCreateAPIView(generics.CreateAPIView):
     def perform_create(self, serializer):
         # 带游戏 JWT 提交时，把工单的设备匿名档绑到当前账号，
         # 管理看板就能显示真实用户名，而不是“匿名玩家”。
-        serializer.save()
         user = self.request.user
+        submission_player(serializer.validated_data["anon_id"], user)
+        serializer.save()
         if not (user and user.is_authenticated):
             return
         anon_id = self.request.data.get("anon_id")
@@ -73,7 +74,7 @@ def _overview_data():
     }
 
 
-@staff_member_required(login_url="/admin/login/")
+@staff_member_required(login_url="admin:login")
 def dashboard(request):
     """简化维护看板：账号数量/详情 + 按分类筛选的 BUG 日志。"""
     data = _overview_data()

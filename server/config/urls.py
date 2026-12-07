@@ -15,7 +15,7 @@ def health(request):
 def logout_to_game(request):
     """退出 Django 管理后台，并让游戏端清掉 JWT（`?logout=1`），回到登录门。"""
     logout(request)
-    return redirect("/?logout=1")
+    return redirect(request.META.get('SCRIPT_NAME', '').rstrip('/') + "/?logout=1")
 
 
 urlpatterns = [

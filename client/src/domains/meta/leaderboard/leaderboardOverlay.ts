@@ -5,7 +5,7 @@
  * 打开/切页时才发请求；失败只显示错误，不影响游戏。
  */
 import {
-  fetchLeaderboard,
+  fetchLeaderboardWithCache,
   type LeaderboardMode,
   type LeaderboardRow,
 } from './leaderboardService'
@@ -158,10 +158,10 @@ export function mountLeaderboardOverlay(onClose?: () => void): () => void {
     paintTabs()
     status.style.color = MUTED
     status.textContent = '加载中…'
-    void fetchLeaderboard(mode, 50)
-      .then((rows) => {
+    void fetchLeaderboardWithCache(mode, 50)
+      .then(({ rows, cached, fetchedAt }) => {
         if (closed || id !== loadId) return
-        status.textContent = ''
+        status.textContent = `${cached ? '离线缓存' : '已获取'} · 上次更新 ${new Date(fetchedAt).toLocaleString('zh-CN')}`
         render(rows)
       })
       .catch((err: unknown) => {

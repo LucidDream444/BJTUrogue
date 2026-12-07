@@ -1,0 +1,28 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { mkdtemp, readFile, writeFile, rm } = require('node:fs/promises')
+const os = require('node:os')
+const path = require('node:path')
+const { SnapshotFile } = require('./snapshot.cjs')
+const snapshot = (value) => JSON.stringify({ schemaVersion: 1, entries: { 'bjtu-rogue:profile': value } })
+test('durable file survives reopening, corrupt primary, stale temporary and future schema', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'bjtu-storage-'))
+  try {
+    const store = new SnapshotFile(directory)
+    assert.equal((await store.load()).snapshot, null)
+    await store.save(snapshot('first'))
+    await store.save(snapshot('second'))
+    assert.equal((await new SnapshotFile(directory).load()).snapshot, snapshot('second'))
+    await writeFile(path.join(directory, 'snapshot.tmp'), '{')
+    assert.equal((await new SnapshotFile(directory).load()).snapshot, snapshot('second'))
+    await writeFile(path.join(directory, 'snapshot.json'), '{')
+    const recovered = new SnapshotFile(directory)
+    assert.equal((await recovered.load()).snapshot, snapshot('first'))
+    await recovered.save(snapshot('recovered'))
+    assert.equal((await new SnapshotFile(directory).load()).snapshot, snapshot('recovered'))
+    const future = '{"schemaVersion":2,"entries":{}}'
+    await writeFile(path.join(directory, 'snapshot.json'), future)
+    await assert.rejects(new SnapshotFile(directory).load(), /Unsupported/)
+    assert.equal(await readFile(path.join(directory, 'snapshot.json'), 'utf8'), future)
+  } finally { await rm(directory, { recursive: true }) }
+})
