@@ -28,7 +28,7 @@ for artifact in directory.iterdir():
 repo = config['githubRepository']
 manifest = {'schema_version': 1, 'server_version': '1.1.0', 'supported_api_versions': [config['apiVersion']], 'platforms': {}}
 for platform, filename in [('windows-x64', name + '.zip'), ('android', apk.name)]:
-    manifest['platforms'][platform] = {'latest_client_version': version, 'min_supported_client_version': version,
+    manifest['platforms'][platform] = {'latest_client_version': version, 'min_supported_client_version': config.get('minSupportedClientVersion', version),
         'release_url': f'https://github.com/{repo}/releases/tag/v{version}',
         'asset_url': f'https://github.com/{repo}/releases/download/v{version}/{filename}', 'sha256': checksums[filename]}
 (directory / 'client-release.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding='utf-8')

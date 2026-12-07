@@ -14,7 +14,7 @@ import { CloudSyncCoordinator } from './coordinator'
 import { CloudSyncMetaStore } from './metadata'
 import { createHttpCloudSyncTransport } from './httpTransport'
 import type { CloudSyncRunResult } from './types'
-import { flushLocalData, isNativeClient } from '../platform/runtime'
+import { flushLocalData, isNativeClient, openAdminInBrowser } from '../platform/runtime'
 import { RetryGate } from './retry'
 import policy from '../platform/clientPolicy.json'
 import { ScoreQueue } from '../leaderboard/scoreQueue'
@@ -31,7 +31,8 @@ export class CloudSyncService {
   private accountKey: string | null = null
   private unsubscribe: (() => void) | null = null
   private generation = 0
-  private identity: { schemaVersion: 1; id: string; username: string } | null = null
+  private identity: { schemaVersion: 1; id: string; username: string; is_staff?: boolean } | null = null
+  private adminOpenedGeneration = -1
   private syncGate: RetryGate<CloudSyncRunResult> | null = null
   private verified = false
   private readonly resultListeners = new Set<(result: CloudSyncRunResult) => void>()
@@ -173,7 +174,7 @@ export class CloudSyncService {
   private async verifyIdentity(): Promise<boolean> {
     if (!this.auth.isLoggedIn || !this.accountKey) return false
     const generation = this.generation
-    const request = () => jsonRequest<{ id: string; username: string }>(this.fetchImpl, apiUrl('auth/me/'), { method: 'GET', token: this.auth.accessToken })
+    const request = () => jsonRequest<{ id: string; username: string; is_staff?: boolean }>(this.fetchImpl, apiUrl('auth/me/'), { method: 'GET', token: this.auth.accessToken })
     try {
       let account
       try { account = await request() } catch (error) {
@@ -192,11 +193,21 @@ export class CloudSyncService {
   }
 
   /**
-   * staff 账号用游戏 JWT 换一个 Django session，随后浏览器可直接进入完整 `/admin/`。
-   * 非 staff、未登录或网络失败返回 null；普通玩家继续留在游戏里。
+   * 原生端经服务端确认管理员身份后打开系统浏览器，后台独立登录；一次登录只打开一次。
+   * 网页端继续使用原 JWT / session 跳转。离线缓存不能触发管理员入口。
    */
   async openAdminSession(): Promise<string | null> {
-    if (isNativeClient()) return null
+    if (isNativeClient()) {
+      if (!this.auth.isLoggedIn || !this.verified || this.identity?.is_staff !== true || this.adminOpenedGeneration === this.generation) return null
+      const generation = this.generation
+      this.adminOpenedGeneration = generation
+      try { await openAdminInBrowser() }
+      catch (error) {
+        if (this.generation === generation) this.adminOpenedGeneration = -1
+        throw error
+      }
+      return null
+    }
     if (!this.auth.isLoggedIn) return null
     const request = (): Promise<{ url?: unknown }> =>
       jsonRequest<{ url?: unknown }>(this.fetchImpl, apiUrl('auth/admin-session/'), {

@@ -22,7 +22,7 @@ for platform, extension in [('windows-x64', 'zip'), ('android', 'apk')]:
     digest = hashlib.sha256(file.read_bytes()).hexdigest()
     checksums[name] = digest
     manifest['platforms'][platform] = {
-        'latest_client_version': args.version, 'min_supported_client_version': args.version,
+        'latest_client_version': args.version, 'min_supported_client_version': config.get('minSupportedClientVersion', args.version),
         'release_url': f'https://github.com/{config["githubRepository"]}/releases/tag/v{args.version}',
         'asset_url': f'https://github.com/{config["githubRepository"]}/releases/download/v{args.version}/{name}',
         'sha256': digest,

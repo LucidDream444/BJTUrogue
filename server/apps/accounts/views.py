@@ -71,4 +71,8 @@ class CurrentAccountView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response({"id": str(request.user.pk), "username": request.user.get_username()})
+        return Response({
+            "id": str(request.user.pk),
+            "username": request.user.get_username(),
+            "is_staff": request.user.is_staff,
+        })
