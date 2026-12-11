@@ -38,6 +38,27 @@ export interface GuestInput {
   x: number
   y: number
   facingRad: number
+  /** 是否正在开火（房主据此驱动访客的武器）。缺省 false 兼容旧客户端。 */
+  firing?: boolean
+}
+
+/** 一只敌人的权威快照。字段只增不减（向后兼容）。 */
+export interface EnemySnap {
+  /** 敌人稳定 id（房主侧的 ActorModel.id）。 */
+  id: number
+  kind: 'splitter' | 'tank' | 'grabber' | 'sprayer' | 'muscovy' | 'nightmare_cat'
+  x: number
+  y: number
+  hp: number
+  maxHp: number
+  gen: number
+}
+
+/** 房主广播的敌人权威状态（联机打怪的「同一批怪」来源）。 */
+export interface EnemyStateMsg {
+  type: 'enemies'
+  seq: number
+  enemies: EnemySnap[]
 }
 
 /**
@@ -65,14 +86,14 @@ export interface HostConfig {
 }
 
 /** 业务消息（房主↔访客，服务端透传）。 */
-export type PeerMessage = GuestInput | HostSnapshot | HostConfig
+export type PeerMessage = GuestInput | HostSnapshot | HostConfig | EnemyStateMsg
 
 export type CoopMessage = ServerSignal | PeerMessage
 
 /** 服务端信号（非转发）的 `type` 集合。 */
 const SIGNAL_TYPES = new Set(['peer_joined', 'peer_left', 'error'])
 /** 业务消息的 `type` 集合。 */
-const PEER_TYPES = new Set(['input', 'snapshot', 'config'])
+const PEER_TYPES = new Set(['input', 'snapshot', 'config', 'enemies'])
 
 /** 是不是服务端信号（而非业务转发消息）。 */
 export function isServerSignal(m: CoopMessage): m is ServerSignal {
@@ -113,7 +134,14 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     const y = m.y
     const facingRad = m.facingRad
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(facingRad)) return null
-    return { type: 'input', seq, x: x as number, y: y as number, facingRad: facingRad as number }
+    return {
+      type: 'input',
+      seq,
+      x: x as number,
+      y: y as number,
+      facingRad: facingRad as number,
+      firing: m.firing === true,
+    }
   }
   if (type === 'config') {
     const seed = m.seed
@@ -121,6 +149,43 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return null
     if (difficulty !== 'easy' && difficulty !== 'normal' && difficulty !== 'hard') return null
     return { type: 'config', seed, difficulty }
+  }
+  if (type === 'enemies') {
+    const enemies = m.enemies
+    if (!Array.isArray(enemies)) return null
+    const snaps: EnemySnap[] = []
+    for (const raw of enemies) {
+      const e = raw as Record<string, unknown>
+      const kind = e.kind
+      if (
+        kind !== 'splitter' &&
+        kind !== 'tank' &&
+        kind !== 'grabber' &&
+        kind !== 'sprayer' &&
+        kind !== 'muscovy' &&
+        kind !== 'nightmare_cat'
+      )
+        return null
+      if (
+        !Number.isFinite(e.id) ||
+        !Number.isFinite(e.x) ||
+        !Number.isFinite(e.y) ||
+        !Number.isFinite(e.hp) ||
+        !Number.isFinite(e.maxHp) ||
+        !Number.isFinite(e.gen)
+      )
+        return null
+      snaps.push({
+        id: e.id as number,
+        kind,
+        x: e.x as number,
+        y: e.y as number,
+        hp: e.hp as number,
+        maxHp: e.maxHp as number,
+        gen: e.gen as number,
+      })
+    }
+    return { type: 'enemies', seq, enemies: snaps }
   }
   // snapshot
   const { x, y, facingRad, hp, maxHp } = m

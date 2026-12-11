@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createRoom, joinRoom, CoopRoomError } from './room'
-import { isValidRoomCode, parseMessage, type CoopMessage } from './protocol'
+import { isValidRoomCode, parseMessage, type CoopMessage, type EnemySnap } from './protocol'
 import { CoopLink } from './sync'
 import { coopWsUrl } from './transport'
 import { CoopRuntime } from './runtime'
+import { captureEnemies, diffEnemies, type EnemyView } from './snapshot'
 
 describe('联机协议 parseMessage', () => {
   it('解析服务端信号', () => {
@@ -26,10 +27,28 @@ describe('联机协议 parseMessage', () => {
       x: 1,
       y: 2,
       facingRad: 0.5,
+      firing: false,
     })
     expect(
       parseMessage({ type: 'snapshot', seq: 1, x: 0, y: 0, facingRad: 0, hp: 50, maxHp: 50 }),
     ).toEqual({ type: 'snapshot', seq: 1, x: 0, y: 0, facingRad: 0, hp: 50, maxHp: 50 })
+  })
+
+  it('解析敌人权威快照', () => {
+    expect(
+      parseMessage({
+        type: 'enemies',
+        seq: 1,
+        enemies: [{ id: 5, kind: 'tank', x: 10, y: 20, hp: 30, maxHp: 60, gen: 0 }],
+      }),
+    ).toEqual({
+      type: 'enemies',
+      seq: 1,
+      enemies: [{ id: 5, kind: 'tank', x: 10, y: 20, hp: 30, maxHp: 60, gen: 0 }],
+    })
+    // 非法 kind / 缺字段 → null
+    expect(parseMessage({ type: 'enemies', seq: 1, enemies: [{ id: 5, kind: 'nope' }] })).toBeNull()
+    expect(parseMessage({ type: 'enemies', seq: 1, enemies: 'x' })).toBeNull()
   })
 
   it('非法消息返回 null（坏数据绝不打断游戏循环）', () => {
@@ -81,6 +100,40 @@ describe('联机房间 REST（注入假 fetch）', () => {
     }
     await expect(joinRoom(fetch, 'bad')).rejects.toBeInstanceOf(CoopRoomError)
     expect(called).toBe(false)
+  })
+})
+
+describe('敌人权威快照差分', () => {
+  const e = (id: number, over: Partial<EnemySnap> = {}): EnemySnap => ({
+    id,
+    kind: 'tank',
+    x: 0,
+    y: 0,
+    hp: 60,
+    maxHp: 60,
+    gen: 0,
+    ...over,
+  })
+
+  it('新增 / 移除 / 更新三类都识别', () => {
+    const prev = [e(1), e(2)]
+    const next = [e(2, { hp: 30 }), e(3)]
+    const d = diffEnemies(prev, next)
+    expect(d.spawned).toEqual([e(3)])
+    expect(d.updated).toEqual([e(2, { hp: 30 })])
+    expect(d.removed).toEqual([1])
+  })
+
+  it('完全不变的敌人不产生更新', () => {
+    const prev = [e(1)]
+    expect(diffEnemies(prev, [e(1)])).toEqual({ spawned: [], updated: [], removed: [] })
+  })
+
+  it('captureEnemies 拍平最小视图', () => {
+    const views: EnemyView[] = [{ id: 9, kind: 'sprayer', x: 1, y: 2, hp: 10, maxHp: 20, gen: 0 }]
+    expect(captureEnemies(views)).toEqual([
+      { id: 9, kind: 'sprayer', x: 1, y: 2, hp: 10, maxHp: 20, gen: 0 },
+    ])
   })
 })
 

@@ -22,7 +22,8 @@ import { CombatSession } from '@/domains/combat/CombatSession'
 import { CoopTransport, type WebSocketLike } from '@/domains/coop/transport'
 import { CoopRuntime } from '@/domains/coop/runtime'
 import { RemotePlayer } from '@/domains/coop/RemotePlayer'
-import type { CoopMessage } from '@/domains/coop/protocol'
+import { RemoteEnemies } from '@/domains/coop/RemoteEnemies'
+import type { CoopMessage, EnemySnap } from '@/domains/coop/protocol'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
 import { StatusHud } from '@/domains/combat/StatusHud'
@@ -244,6 +245,9 @@ export class BattleScene extends Phaser.Scene {
   private coopTransport: CoopTransport | null = null
   private coopRuntime: CoopRuntime | null = null
   private remotePlayer: RemotePlayer | null = null
+  private remoteEnemies: RemoteEnemies | null = null
+  private coopLatestEnemies: EnemySnap[] | null = null
+  private coopLastEnemySendMs = 0
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
   private launchSeed: number | undefined
   private skillLab = false
@@ -621,11 +625,15 @@ export class BattleScene extends Phaser.Scene {
         httpOrigin: window.location.origin,
         createSocket: (url) => new WebSocket(url) as unknown as WebSocketLike,
       },
-      (m: CoopMessage) => runtime.onMessage(m),
+      (m: CoopMessage) => {
+        runtime.onMessage(m)
+        if (m.type === 'enemies') this.coopLatestEnemies = m.enemies
+      },
       () => runtime.onOpen(),
       () => runtime.onClose(),
     )
     this.remotePlayer = new RemotePlayer(this, role === 'host' ? '访客' : '房主')
+    if (role === 'guest') this.remoteEnemies = new RemoteEnemies(this)
     this.coopTransport.connect(this.coopRoomCode, role)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.disposeCoop())
   }
@@ -634,7 +642,8 @@ export class BattleScene extends Phaser.Scene {
     const rt = this.coopRuntime
     if (!rt) return
     const p = this.session.player
-    const remote = rt.tick(this.session.clock.nowMs, {
+    const now = this.session.clock.nowMs
+    const remote = rt.tick(now, {
       x: p.x,
       y: p.y,
       facingRad: p.meleeAngle,
@@ -643,6 +652,21 @@ export class BattleScene extends Phaser.Scene {
     })
     if (remote && this.remotePlayer) this.remotePlayer.update(remote.x, remote.y)
     else if (this.remotePlayer) this.remotePlayer.hide()
+
+    // 房主：广播敌人权威状态（联机打怪的「同一批怪」）。10Hz 够用，省带宽。
+    if (this.coopRole === 'host' && rt.ready && now - this.coopLastEnemySendMs >= 100) {
+      this.coopLastEnemySendMs = now
+      this.coopTransport?.send({
+        type: 'enemies',
+        seq: rt.link.nextSeq(),
+        enemies: this.session.enemies.enemySnapshots(),
+      })
+    }
+
+    // 访客：把房主的最新敌人快照画成幽灵（访客不本地模拟敌人）。
+    if (this.coopRole === 'guest' && this.remoteEnemies && this.coopLatestEnemies) {
+      this.remoteEnemies.apply(this.coopLatestEnemies)
+    }
   }
 
   private disposeCoop(): void {
@@ -651,6 +675,9 @@ export class BattleScene extends Phaser.Scene {
     this.coopRuntime = null
     this.remotePlayer?.destroy()
     this.remotePlayer = null
+    this.remoteEnemies?.destroy()
+    this.remoteEnemies = null
+    this.coopLatestEnemies = null
   }
   preload(): void {
     showLoading()
@@ -1927,6 +1954,9 @@ export class BattleScene extends Phaser.Scene {
    * 后者是按旧的大竞技场调的，撒在一间教室里等于怪全糊在玩家脸上。
    */
   private spawnRoomEnemies(unit: DungeonRoom): void {
+    // 联机访客不本地刷怪：敌人/首领都由房主权威广播，访客用 RemoteEnemies 渲染。
+    // （访客仍是「薄渲染」的中间态 —— 世界几何、移动、开火在本地，敌人状态在房主侧。）
+    if (this.coopRole === 'guest') return
     this.session.beginTalentRoom(unit.room.id,unit.room.kind==='boss')
     if (this.mode === 'bossrush') {
       // BOSSRUSH 一层 1—3 位首领（简单 1 / 普通 2 / 困难 3），外加首领房小怪：

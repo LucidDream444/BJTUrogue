@@ -253,6 +253,29 @@ export class EnemyBridge implements BulletContactPort {
   get minionPopulation(): number {
     return this.system.minionPopulation
   }
+  /**
+   * 抓当前活敌的权威快照（供联机房主广播）。返回普通对象，不暴露 EnemySystem 内部；
+   * 字段与 `domains/coop` 的 `EnemySnap` 对齐。
+   */
+  enemySnapshots(): {
+    id: number
+    kind: EnemyKind
+    x: number
+    y: number
+    hp: number
+    maxHp: number
+    gen: number
+  }[] {
+    return this.system.liveEnemies.map((entry) => ({
+      id: entry.model.id,
+      kind: entry.model.enemyKind,
+      x: entry.view.x,
+      y: entry.view.y,
+      hp: entry.model.hp,
+      maxHp: entry.model.maxHp,
+      gen: entry.model.gen,
+    }))
+  }
   touchPlayer(enemy: Phaser.GameObjects.GameObject): void {
     this.system.playerContact(enemy)
   }
