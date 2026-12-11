@@ -31,5 +31,6 @@ urlpatterns = [
     path("api/profile/save/", include("apps.cloudsave.urls")),
     path("api/release/", include("apps.release.urls")),
     path("api/leaderboard/", include("apps.leaderboard.urls")),
+    path("api/coop/", include("apps.coop.urls")),
     path("api/admin/overview/", AdminOverviewView.as_view(), name="admin-overview"),
 ]

@@ -14,6 +14,8 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "*").split(",") if h.strip()]
 
 INSTALLED_APPS = [
+    # daphne 必须在最前：它覆盖 `runserver`，让开发服务器也能走 ASGI/WebSocket。
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -23,6 +25,7 @@ INSTALLED_APPS = [
     # 第三方
     "rest_framework",
     "drf_spectacular",
+    "channels",
     # 本项目
     "apps.accounts",
     "apps.cloudsave",
@@ -30,6 +33,7 @@ INSTALLED_APPS = [
     "apps.telemetry",
     "apps.release",
     "apps.leaderboard",
+    "apps.coop",
 ]
 
 MIDDLEWARE = [
@@ -60,6 +64,15 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+# 联机中继：单进程内存通道层即可（2 人房间不需要跨进程 / Redis）。
+# 若未来要横向扩到多进程，换成 channels_redis 并把这里指到 Redis。
+CHANNEL_LAYERS = {
+    "default": {
+        "BACKEND": "channels.layers.InMemoryChannelLayer",
+    },
+}
 
 # 数据库：Postgres（生产 / docker）或 SQLite（本地 / CI 回退）
 if os.environ.get("POSTGRES_DB"):
