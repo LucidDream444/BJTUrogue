@@ -1,8 +1,8 @@
 {
   "appId": "com.bjtu.rogue",
   "productName": "BJTUrogue",
-  "appVersion": "0.2.1",
-  "androidVersionCode": 2001,
+  "appVersion": "0.2.2",
+  "androidVersionCode": 2002,
   "minSupportedClientVersion": "0.2.0",
   "apiVersion": "1",
   "githubRepository": "LucidDream444/BJTUrogue"
