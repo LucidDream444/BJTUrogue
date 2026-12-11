@@ -15,8 +15,9 @@
 | Windows | [Releases 下载](https://github.com/LucidDream444/BJTUrogue/releases/latest) | Windows 10 / 11 64 位，解压后运行 `BJTUrogue.exe`，键鼠操作 |
 | Android | [Releases 下载](https://github.com/LucidDream444/BJTUrogue/releases/latest) | Android 7.0 及以上，安装 APK，横屏触控游玩 |
 
-- 下载页：[8090](http://82.157.132.139:8090/) / [HTTPS](https://www.xyxy123.cn/rogue/)
-- 最新版本与更新说明：[GitHub Releases](https://github.com/LucidDream444/BJTUrogue/releases/latest)
+- 网页版测试：[8080](http://82.157.132.139:8080/) / [HTTPS](https://www.xyxy123.cn/rogue/)
+- 下载页：[8090](http://82.157.132.139:8090/)
+- 最新版本与更新说明：[GitHub Releases](https://github.com/LucidDream444/BJTUrogue/releases)
 - 当前发布版本：[`v0.2.2`](https://github.com/LucidDream444/BJTUrogue/releases/tag/v0.2.2)
 - 客户端覆盖安装可保留本地进度；卸载或清除应用数据前请先导出备份。
 

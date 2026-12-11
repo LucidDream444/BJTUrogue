@@ -23,7 +23,7 @@ for platform, extension in [('windows-x64', 'zip'), ('android', 'apk')]:
     checksums[name] = digest
     manifest['platforms'][platform] = {
         'latest_client_version': args.version, 'min_supported_client_version': config.get('minSupportedClientVersion', args.version),
-        'release_url': f'https://github.com/{config["githubRepository"]}/releases/tag/v{args.version}',
+        'release_url': f'https://github.com/{config["githubRepository"]}/releases/',
         'asset_url': f'https://github.com/{config["githubRepository"]}/releases/download/v{args.version}/{name}',
         'sha256': digest,
     }
