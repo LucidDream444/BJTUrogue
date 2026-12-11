@@ -4,30 +4,146 @@ import { exportProgress, importProgress } from '../profile/transfer'
 import { profileStorageKeyForAccount } from '../profile/types'
 import { apiUrl, jsonRequest } from '../cloud/api'
 import { ScoreQueue } from '../leaderboard/scoreQueue'
+import { isMobileLike } from '@/core/mobileShell'
 import { nativeStorage, flushLocalData, openDownload } from './runtime'
 import { validateManifest, compareVersions, type ReleaseManifest } from './releases'
 
+const STYLE_ID = 'bjtu-client-controls-style'
+
+function installStyles(): void {
+  if (document.getElementById(STYLE_ID)) return
+  const style = document.createElement('style')
+  style.id = STYLE_ID
+  style.textContent = `
+    .bjtu-client-controls-toggle {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 99996;
+      display: none;
+      align-items: center;
+      border: 1px solid #8c774b;
+      border-radius: 6px;
+      background: #142139e8;
+      color: #e8e4d7;
+      padding: 6px 10px;
+      font: 12px system-ui;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .bjtu-client-controls {
+      position: fixed;
+      top: 48px;
+      right: 12px;
+      z-index: 99996;
+      display: none;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-width: min(820px, calc(100vw - 24px));
+      box-sizing: border-box;
+      border: 1px solid #8c774b;
+      border-radius: 8px;
+      background: #111b2de8;
+      color: #e8e4d7;
+      padding: 8px 12px;
+      font: 12px system-ui;
+    }
+    .bjtu-client-controls-actions {
+      display: contents;
+    }
+    .bjtu-client-controls-button {
+      border: 1px solid #b8a373;
+      border-radius: 5px;
+      background: #27334c;
+      color: #fff4db;
+      padding: 5px 9px;
+      font: inherit;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .bjtu-client-controls-toggle.is-mobile {
+      top: 8px;
+      right: 8px;
+      top: max(8px, env(safe-area-inset-top));
+      right: max(8px, env(safe-area-inset-right));
+      max-width: calc(100vw - 16px);
+      padding: 5px 8px;
+      font-size: 10px;
+    }
+    .bjtu-client-controls.is-mobile {
+      top: auto;
+      right: 8px;
+      bottom: 8px;
+      left: 8px;
+      right: max(8px, env(safe-area-inset-right));
+      bottom: max(8px, env(safe-area-inset-bottom));
+      left: max(8px, env(safe-area-inset-left));
+      max-width: none;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding: 7px 8px;
+      font-size: 10px;
+      box-shadow: 0 8px 24px #0008;
+    }
+    .bjtu-client-controls.is-mobile .bjtu-client-controls-status {
+      max-width: 100%;
+      overflow: hidden;
+      line-height: 1.35;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .bjtu-client-controls.is-mobile .bjtu-client-controls-actions {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+    }
+    .bjtu-client-controls.is-mobile .bjtu-client-controls-button {
+      width: 100%;
+      min-width: 0;
+      min-height: 30px;
+      overflow: hidden;
+      padding: 5px 3px;
+      font-size: 10px;
+      line-height: 1.2;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  `
+  document.head.append(style)
+}
+
 /** Native utility controls live in menus; no DOM controls appear over a battle. */
 export function mountClientControls(inMenu: () => boolean): () => void {
+  installStyles()
+  const mobile = isMobileLike()
   const storage = new LocalStorageProfileStorage()
   const root = document.createElement('div')
-  root.style.cssText = 'position:fixed;right:12px;top:12px;z-index:99996;display:flex;align-items:center;gap:8px;font:12px system-ui;color:#e8e4d7;background:#111b2de8;padding:8px 12px;border:1px solid #8c774b;border-radius:8px;max-width:85vw;flex-wrap:wrap'
-  root.style.maxWidth = 'min(820px,calc(100vw - 24px))'
+  root.className = 'bjtu-client-controls'
+  if (mobile) root.classList.add('is-mobile')
   const toggle = document.createElement('button')
+  toggle.type = 'button'
+  toggle.className = 'bjtu-client-controls-toggle'
+  if (mobile) toggle.classList.add('is-mobile')
   toggle.textContent = '客户端 · 存档与更新'
-  toggle.style.cssText = 'position:fixed;right:12px;top:12px;z-index:99996;background:#142139e8;color:#e8e4d7;border:1px solid #8c774b;border-radius:6px;padding:6px 10px;font:12px system-ui;cursor:pointer'
   let expanded = false
   toggle.onclick = (event) => { event.stopPropagation(); expanded = !expanded; paint() }
   for (const event of ['pointerdown', 'pointerup', 'keydown', 'keyup']) toggle.addEventListener(event, (e) => e.stopPropagation())
-  root.style.top = '48px'
   for (const event of ['pointerdown', 'pointerup', 'keydown', 'keyup']) root.addEventListener(event, (e) => e.stopPropagation())
   const status = document.createElement('span')
-  root.append(status)
+  status.className = 'bjtu-client-controls-status'
+  const actions = document.createElement('div')
+  actions.className = 'bjtu-client-controls-actions'
+  root.append(status, actions)
   const button = (label: string, action: () => void): HTMLButtonElement => {
     const element = document.createElement('button')
+    element.type = 'button'
+    element.className = 'bjtu-client-controls-button'
     element.textContent = label
-    element.style.cssText = 'border:1px solid #b8a373;border-radius:5px;background:#27334c;color:#fff4db;padding:5px 9px;cursor:pointer'
-    element.onclick = action; root.append(element); return element
+    element.onclick = action
+    actions.append(element)
+    return element
   }
   const download = (name: string, text: string): void => {
     if (window.bjtuNative?.exportFile) { void window.bjtuNative.exportFile(name, text).catch((error: unknown) => window.alert(String(error))); return }

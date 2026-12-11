@@ -96,6 +96,7 @@ cd client && npm run dev
 | [docs/需求分析与产品设计.md](docs/需求分析与产品设计.md) | 需求基线：P0/P1/P2 需求、R01—R10 风险、UC01—UC11 用例 |
 | [docs/人员分工方案.md](docs/人员分工方案.md) | 五个设计域的划分、域间契约（C1/C2/C3）、三条技术红线 |
 | [docs/技术选型.md](docs/技术选型.md) | 技术栈、客户端架构、配置数据管线、浏览器与移动端适配 |
+| [docs/手机端真机调试.md](docs/手机端真机调试.md) | 真机验证流程：USB 共享网络、Vite 热更新、浏览器版原生面板入口 |
 | [docs/Phaser3性能与引擎事实.md](docs/Phaser3性能与引擎事实.md) | Phaser 3.90 引擎事实与性能约定 |
 | [docs/敌人设计.md](docs/敌人设计.md) | D3：分裂怪与肉盾怪完整规格（数值表、Actor 基类、伤害账本、测试场） |
 | [AGENTS.md](AGENTS.md) | 面向所有 AI 助手的项目约定 |
