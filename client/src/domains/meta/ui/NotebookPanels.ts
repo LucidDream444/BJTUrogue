@@ -299,6 +299,7 @@ export function buildNotebookRunSetup(
   onStart: () => void,
   onUpgrade: () => void,
   seed: RunSetupSeedControl,
+  onCoop: () => void = () => {},
 ): NotebookRunSetupParts {
   ui.label(92, 300, '选择今天的冒险伙伴', 23, A.paper, undefined, true)
 
@@ -334,7 +335,8 @@ export function buildNotebookRunSetup(
   })
   ui.label(486, 739, `出战 / ${characterById(profile.selected.characterId)?.name ?? '—'}`, 28, A.paper, undefined, true)
   ui.label(486, 781, `难度 / ${DIFFICULTY_LABELS[profile.selected.difficulty]}     ·     选择会自动保存`, 20, A.muted)
-  ui.button(1260, 770, 380, 75, '开始闯关', onStart, true)
+  ui.button(1260, 745, 380, 52, '开始闯关', onStart, true)
+  ui.button(1260, 806, 380, 46, '联机 · 2 人合作', onCoop)
   ui.button(865, 738, 240, 48, '查看角色升级', onUpgrade)
 
   // 本局种子：**开局之前**就能看到、能指定。放在开始按钮左侧那一行空白里，

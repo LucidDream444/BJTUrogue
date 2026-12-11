@@ -1081,6 +1081,7 @@ export class MainMenuScene extends Phaser.Scene {
             onEdit: () => this.beginSeedEdit(),
             onRandom: () => this.randomizeSeed(),
           },
+          () => this.startCoop(),
         )
         break
       case 'mode-pick':
