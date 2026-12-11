@@ -319,7 +319,7 @@ export class MainMenuScene extends Phaser.Scene {
     )
   }
 
-  /** 管理员账号用游戏 JWT 换 Django session，随后直接跳转完整 /admin/。 */
+  /** 管理员账号用游戏 JWT 换一次性登录链接，随后进入自写看板 /admin/dashboard/。 */
   private refreshAdminEntry(): void {
     const cloud = this.cloudSync
     if (!cloud?.isLoggedIn) return

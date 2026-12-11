@@ -14,7 +14,7 @@ import { CloudSyncCoordinator } from './coordinator'
 import { CloudSyncMetaStore } from './metadata'
 import { createHttpCloudSyncTransport } from './httpTransport'
 import type { CloudSyncRunResult } from './types'
-import { flushLocalData, isNativeClient, openAdminInBrowser } from '../platform/runtime'
+import { flushLocalData, isNativeClient, openAdminPanel } from '../platform/runtime'
 import { RetryGate } from './retry'
 import policy from '../platform/clientPolicy.json'
 import { ScoreQueue } from '../leaderboard/scoreQueue'
@@ -43,6 +43,14 @@ export class CloudSyncService {
   private timer: ReturnType<typeof setInterval> | null = null
   private readonly resume = (): void => { void this.syncGate?.trigger() }
   private readonly manual = (): void => { void this.sync() }
+  /** 客户端菜单的“管理后台”：仅在已登录且服务端确认 staff 时尝试。 */
+  private readonly openAdmin = (event: Event): void => {
+    const detail = (event as CustomEvent<{ handled?: boolean }>).detail
+    if (detail && typeof detail === 'object') {
+      detail.handled = this.auth.isLoggedIn && this.verified && this.identity?.is_staff === true
+    }
+    void this.openAdminSession().catch(() => {})
+  }
 
   constructor(
     private readonly store: ProfileStore,
@@ -83,6 +91,7 @@ export class CloudSyncService {
       window.addEventListener('online', this.resume)
       window.addEventListener('bjtu-resume', this.resume)
       window.addEventListener('bjtu-sync', this.manual)
+      window.addEventListener('bjtu-admin', this.openAdmin)
     }
   }
 
@@ -154,6 +163,7 @@ export class CloudSyncService {
       window.removeEventListener('online', this.resume)
       window.removeEventListener('bjtu-resume', this.resume)
       window.removeEventListener('bjtu-sync', this.manual)
+      window.removeEventListener('bjtu-admin', this.openAdmin)
     }
     this.detach()
   }
@@ -193,21 +203,35 @@ export class CloudSyncService {
   }
 
   /**
-   * 原生端经服务端确认管理员身份后打开系统浏览器，后台独立登录；一次登录只打开一次。
-   * 网页端继续使用原 JWT / session 跳转。离线缓存不能触发管理员入口。
+   * 管理员入口。网页端返回一次性链接，由调用方整页跳转；桌面端把同一个
+   * 链接交给应用内子窗口打开（安卓退回系统浏览器）。新窗口里没有游戏
+   * 网络栈的 session，所以链接自带短命、单次使用的登录令牌，打开后由
+   * 服务端建立 session 再进自写看板 `/admin/dashboard/`，而不是 Django
+   * 登录页。
+   *
+   * 一次登录只打开一次；离线缓存不能触发管理员入口。
    */
   async openAdminSession(): Promise<string | null> {
-    if (isNativeClient()) {
-      if (!this.auth.isLoggedIn || !this.verified || this.identity?.is_staff !== true || this.adminOpenedGeneration === this.generation) return null
-      const generation = this.generation
-      this.adminOpenedGeneration = generation
-      try { await openAdminInBrowser() }
-      catch (error) {
+    if (!isNativeClient()) return this.requestAdminSessionUrl()
+    if (!this.auth.isLoggedIn || !this.verified || this.identity?.is_staff !== true || this.adminOpenedGeneration === this.generation) return null
+    const generation = this.generation
+    // 先占位再 await：登录后的两个回调（登录框 + 主菜单）同时到达时只开一次入口。
+    this.adminOpenedGeneration = generation
+    try {
+      const url = await this.requestAdminSessionUrl()
+      if (!url) {
         if (this.generation === generation) this.adminOpenedGeneration = -1
-        throw error
+        return null
       }
+      await openAdminPanel(url)
       return null
+    } catch (error) {
+      if (this.generation === generation) this.adminOpenedGeneration = -1
+      throw error
     }
+  }
+
+  private async requestAdminSessionUrl(): Promise<string | null> {
     if (!this.auth.isLoggedIn) return null
     const request = (): Promise<{ url?: unknown }> =>
       jsonRequest<{ url?: unknown }>(this.fetchImpl, apiUrl('auth/admin-session/'), {

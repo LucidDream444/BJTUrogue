@@ -10,15 +10,64 @@ app.setAppUserModelId(config.appId)
 app.setPath('userData', process.env.BJTU_SMOKE_DATA || path.join(app.getPath('appData'), config.appId))
 if (!app.requestSingleInstanceLock()) app.quit()
 let window
+let adminWindow
 const storage = new SnapshotFile(app.getPath('userData'))
 app.on('second-instance', () => { if (window) { if (window.isMinimized()) window.restore(); window.focus() } })
+const apiBase = new URL(config.apiBase)
+const adminBase = new URL('../admin/', apiBase)
+const adminEnter = new URL('../admin/enter/', apiBase)
+const gameRoot = new URL('..', apiBase)
+function allowedAdminEntry(raw) {
+  if (typeof raw !== 'string') return false
+  try {
+    const url = new URL(raw)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash || url.search) return false
+    return url.origin === adminEnter.origin && url.pathname.startsWith(adminEnter.pathname) &&
+      /^[A-Za-z0-9_-]{20,}\/$/.test(url.pathname.slice(adminEnter.pathname.length))
+  } catch { return false }
+}
+function isLogoutToGame(raw) {
+  try {
+    const url = new URL(raw)
+    return url.origin === apiBase.origin && url.pathname === gameRoot.pathname && url.searchParams.get('logout') === '1'
+  } catch { return false }
+}
+/**
+ * 管理员看板在应用内子窗口打开。一次性登录链接在窗口里完成 Django session
+ * 登录并跳转；看板的“退出并返回游戏”清完 session 后关闭窗口，不加载网页版。
+ */
+function openAdminWindow(target) {
+  if (adminWindow && !adminWindow.isDestroyed()) { adminWindow.focus(); return }
+  const admin = new BrowserWindow({
+    parent: window, show: process.env.BJTU_SMOKE_TEST !== '1', width: 1120, height: 840, minWidth: 800, minHeight: 560,
+    title: '课后勇者 · 管理员看板', autoHideMenuBar: true,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true, devTools: !app.isPackaged },
+  })
+  adminWindow = admin
+  const guard = (event, url) => {
+    // 服务端已清 session；关掉子窗口回到游戏，不在窗口里加载网页版入口。
+    if (isLogoutToGame(url)) { event.preventDefault(); admin.close(); return }
+    let parsed
+    try { parsed = new URL(url) } catch { event.preventDefault(); return }
+    if (parsed.origin !== adminBase.origin || !parsed.pathname.startsWith(adminBase.pathname)) event.preventDefault()
+  }
+  admin.webContents.on('will-navigate', guard)
+  admin.webContents.on('will-redirect', guard)
+  admin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  admin.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  admin.on('closed', () => { if (adminWindow === admin) adminWindow = null })
+  void admin.loadURL(target)
+}
 function allowedLink(raw) {
   if (typeof raw !== 'string') return false
   try {
     const url = new URL(raw)
     if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash || url.search) return false
     const api = new URL(config.apiBase)
-    return (url.href === new URL('../admin/dashboard/', api).href) ||
+    const enter = new URL('../admin/enter/', api)
+    const token = url.pathname.startsWith(enter.pathname) ? url.pathname.slice(enter.pathname.length) : ''
+    const adminLink = url.origin === enter.origin && /^[A-Za-z0-9_-]{20,}\/$/.test(token)
+    return (url.href === new URL('../admin/dashboard/', api).href) || adminLink ||
       (url.hostname === 'github.com' && url.pathname.startsWith(`/${config.githubRepository}/releases/`) && !url.pathname.includes('%'))
   } catch { return false }
 }
@@ -45,6 +94,10 @@ app.whenReady().then(() => {
     if (!trusted(event) || !allowedLink(url)) throw new Error('Forbidden URL')
     await shell.openExternal(url)
   })
+  ipcMain.handle('admin:open', (event, url) => {
+    if (!trusted(event) || !allowedAdminEntry(url)) throw new Error('Forbidden URL')
+    openAdminWindow(url)
+  })
   ipcMain.handle('data:export', async (event, name, data) => {
     if (!trusted(event) || !['bjtu-progress.json', 'bjtu-scores.json'].includes(name) || typeof data !== 'string' || data.length > 16 * 1024 * 1024) throw new Error('Invalid export')
     JSON.parse(data)
@@ -66,6 +119,7 @@ app.whenReady().then(() => {
     void window.webContents.executeJavaScript('window.bjtuFlushLocalData?.()').then(async () => {
       await storage.queue.catch(() => {})
       closing = true
+      if (adminWindow && !adminWindow.isDestroyed()) adminWindow.close()
       window.close()
     }).catch(() => { dialog.showErrorBox('保存失败', '本地进度尚未成功写盘，请先导出进度或释放磁盘空间后重试。') })
   })

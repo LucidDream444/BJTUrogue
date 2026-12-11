@@ -26,11 +26,20 @@ export async function openDownload(url: string): Promise<void> {
   if (window.bjtuNative) await window.bjtuNative.openExternal(url)
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
-export async function openAdminInBrowser(): Promise<void> {
+/**
+ * 打开服务端签发的一次性管理员登录链接。服务端在页面加载时建立 session，
+ * 再跳转自写看板；不能直接打开 `/admin/dashboard/`，那样没有 session。
+ *
+ * 桌面端优先在应用内子窗口打开（`openAdminWindow`），安卓等没有该能力的壳
+ * 退回系统浏览器。两者都走同一条一次性链接。
+ */
+export async function openAdminPanel(path: string): Promise<void> {
   const base = import.meta.env.VITE_API_BASE_URL
   if (!base) throw new Error('未配置服务地址')
-  const url = new URL('../admin/dashboard/', base).href
-  if (window.bjtuNative) await window.bjtuNative.openExternal(url)
+  if (!path.startsWith('/')) throw new Error('无效的管理后台地址')
+  const url = new URL(path, new URL(base).origin).href
+  if (window.bjtuNative?.openAdminWindow) await window.bjtuNative.openAdminWindow(url)
+  else if (window.bjtuNative) await window.bjtuNative.openExternal(url)
   else window.open(url, '_blank', 'noopener,noreferrer')
 }
 export async function installNativeRuntime(bridge: NativeBridge): Promise<void> {

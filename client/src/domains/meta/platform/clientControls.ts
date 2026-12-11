@@ -4,7 +4,7 @@ import { exportProgress, importProgress } from '../profile/transfer'
 import { profileStorageKeyForAccount } from '../profile/types'
 import { apiUrl, jsonRequest } from '../cloud/api'
 import { ScoreQueue } from '../leaderboard/scoreQueue'
-import { nativeStorage, flushLocalData, openAdminInBrowser, openDownload } from './runtime'
+import { nativeStorage, flushLocalData, openDownload } from './runtime'
 import { validateManifest, compareVersions, type ReleaseManifest } from './releases'
 
 /** Native utility controls live in menus; no DOM controls appear over a battle. */
@@ -65,7 +65,11 @@ export function mountClientControls(inMenu: () => boolean): () => void {
   button('清理本地成绩', () => {
     if (window.confirm('将删除游客本地成绩和已被服务器拒绝的记录。待上传成绩会保留。建议先导出待传记录。确认清理？')) void new ScoreQueue(storage, flushLocalData).clearLocalHistory()
   })
-  button('管理后台', () => { void openAdminInBrowser().catch(() => {}) })
+  button('管理后台', () => {
+    const detail: { handled: boolean } = { handled: false }
+    window.dispatchEvent(new CustomEvent('bjtu-admin', { detail }))
+    if (!detail.handled) window.alert('请先用管理员账号登录游戏')
+  })
   button('同步进度', () => window.dispatchEvent(new Event('bjtu-sync')))
   let notice = ''
   let release: ReleaseManifest | null = null

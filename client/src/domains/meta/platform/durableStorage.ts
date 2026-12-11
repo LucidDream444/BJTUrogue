@@ -9,6 +9,8 @@ export interface NativeBridge {
   load(): Promise<{ snapshot: string | null; recovered?: boolean }>
   save(snapshot: string): Promise<void>
   openExternal(url: string): Promise<void>
+  /** Electron：在应用内子窗口打开管理员看板；没有实现时退回系统浏览器。 */
+  openAdminWindow?(url: string): Promise<void>
   exportFile?(name: string, data: string): Promise<void>
 }
 

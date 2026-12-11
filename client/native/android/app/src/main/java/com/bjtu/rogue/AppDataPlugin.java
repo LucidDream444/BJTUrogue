@@ -98,7 +98,14 @@ public class AppDataPlugin extends Plugin {
             Uri url = Uri.parse(call.getString("url", ""));
             boolean github = "github.com".equals(url.getHost()) && url.getPath().startsWith("/" + BuildConfig.DOWNLOAD_REPOSITORY + "/releases/") && !url.getEncodedPath().contains("%");
             Uri api = Uri.parse(BuildConfig.API_BASE);
-            boolean admin = api.getHost().equals(url.getHost()) && api.getPort() == url.getPort() && api.getPath().replaceAll("api/$", "admin/dashboard/").equals(url.getPath());
+            String apiPath = api.getPath() == null ? "" : api.getPath();
+            String urlPath = url.getPath() == null ? "" : url.getPath();
+            String adminBase = apiPath.replaceAll("api/?$", "admin/");
+            boolean sameHost = api.getHost().equals(url.getHost()) && api.getPort() == url.getPort();
+            boolean dashboard = sameHost && urlPath.equals(adminBase + "dashboard/");
+            String enterToken = sameHost && urlPath.startsWith(adminBase + "enter/")
+                ? urlPath.substring((adminBase + "enter/").length()) : "";
+            boolean admin = dashboard || enterToken.matches("[A-Za-z0-9_-]{20,}/");
             if (!"https".equals(url.getScheme()) || url.getUserInfo() != null || url.getQuery() != null || url.getFragment() != null || !(github || admin)) throw new Exception("Forbidden URL");
             getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url));
             call.resolve();
