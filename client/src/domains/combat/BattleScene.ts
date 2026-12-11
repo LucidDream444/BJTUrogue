@@ -248,6 +248,7 @@ export class BattleScene extends Phaser.Scene {
   private remoteEnemies: RemoteEnemies | null = null
   private coopLatestEnemies: EnemySnap[] | null = null
   private coopLastEnemySendMs = 0
+  private coopLastBuildSendMs = 0
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
   private launchSeed: number | undefined
   private skillLab = false
@@ -632,6 +633,10 @@ export class BattleScene extends Phaser.Scene {
         if (m.type === 'input' && role === 'host') {
           this.session.setGuestInput(m.x, m.y, m.facingRad, m.firing === true)
         }
+        // 房主：接收访客成长，替换访客远程武器的占位 build。
+        if (m.type === 'build' && role === 'host') {
+          this.session.setGuestBuild(m.weaponId, m.stats)
+        }
       },
       () => runtime.onOpen(),
       () => runtime.onClose(),
@@ -671,6 +676,16 @@ export class BattleScene extends Phaser.Scene {
     // 访客：把房主的最新敌人快照画成幽灵（访客不本地模拟敌人）。
     if (this.coopRole === 'guest' && this.remoteEnemies && this.coopLatestEnemies) {
       this.remoteEnemies.apply(this.coopLatestEnemies)
+    }
+
+    // 访客：把自己的成长（武器 + 派生数值）同步给房主，1Hz 够（数值不频繁变）。
+    if (this.coopRole === 'guest' && rt.ready && now - this.coopLastBuildSendMs >= 1000) {
+      this.coopLastBuildSendMs = now
+      this.coopTransport?.send({
+        type: 'build',
+        weaponId: this.session.weapon.id,
+        stats: this.session.stats,
+      })
     }
   }
 

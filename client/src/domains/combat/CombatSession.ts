@@ -74,6 +74,10 @@ export class CombatSession {
   remoteShooter: RemoteShooter | null = null
   /** 联机：访客在房主侧的武器系统，复用现有武器打到权威敌人上（房主才有）。 */
   guestWeapons: Weapons | null = null
+  /** 联机：访客当前武器 id（同步自访客成长）。 */
+  guestWeaponId: string | null = null
+  /** 联机：访客派生的战斗数值（同步自访客成长；空则用房主占位）。 */
+  guestStats: EffectiveStats | null = null
   readonly drops: RecoveryDrops
   readonly rewards: RewardRun
   readonly feedback: CombatFeedback
@@ -504,6 +508,12 @@ export class CombatSession {
     this.guestWeapons.firing = firing
   }
 
+  /** 联机：把访客的成长（武器 + 派生数值）同步过来，替换占位 build。 */
+  setGuestBuild(weaponId: string, stats: EffectiveStats): void {
+    this.guestWeaponId = weaponId
+    this.guestStats = stats
+  }
+
   /** 当前技能种类与放置状态，供触摸 HUD 决定按钮形态。 */
   skillName(): string | null {
     return this.skill?.name ?? null
@@ -599,7 +609,11 @@ export class CombatSession {
     // 联机：驱动访客的远程武器（房主才有）。`update` 内部按 `firing` 决定是否开火，
     // 并推进访客子弹的飞行/命中 —— 命中走同一个 `EnemyBridge` 端口，打在权威敌人上。
     if (this.guestWeapons) {
-      this.guestWeapons.update(this.stats, this.weapon)
+      const guestWeapon = this.guestWeaponId
+        ? (this.cfg.weapons.find((w) => w.id === this.guestWeaponId) ?? this.weapon)
+        : this.weapon
+      const guestStats = this.guestStats ?? this.stats
+      this.guestWeapons.update(guestStats, guestWeapon)
       this.guestWeapons.resolveTerrain()
       this.guestWeapons.draw()
     }

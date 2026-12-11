@@ -61,6 +61,27 @@ export interface EnemyStateMsg {
   enemies: EnemySnap[]
 }
 
+/** 访客的派生战斗数值（与 `EffectiveStats` 同构，10 个数字）。 */
+export interface BuildStats {
+  damage: number
+  cooldownMs: number
+  bulletSpeed: number
+  spreadDeg: number
+  pellets: number
+  lifeMs: number
+  moveSpeed: number
+  maxHp: number
+  maxStamina: number
+  iframeMs: number
+}
+
+/** 访客把自己的成长（武器 + 派生数值）同步给房主，房主据此驱动访客的远程武器。 */
+export interface GuestBuild {
+  type: 'build'
+  weaponId: string
+  stats: BuildStats
+}
+
 /**
  * 房主权威快照：房主这一帧的玩家状态。首期只同步**位置/朝向/血量**，
  * 敌人与奖励的同步在后续里程碑加字段（协议向后兼容：加字段不改 `type`）。
@@ -86,14 +107,14 @@ export interface HostConfig {
 }
 
 /** 业务消息（房主↔访客，服务端透传）。 */
-export type PeerMessage = GuestInput | HostSnapshot | HostConfig | EnemyStateMsg
+export type PeerMessage = GuestInput | HostSnapshot | HostConfig | EnemyStateMsg | GuestBuild
 
 export type CoopMessage = ServerSignal | PeerMessage
 
 /** 服务端信号（非转发）的 `type` 集合。 */
 const SIGNAL_TYPES = new Set(['peer_joined', 'peer_left', 'error'])
 /** 业务消息的 `type` 集合。 */
-const PEER_TYPES = new Set(['input', 'snapshot', 'config', 'enemies'])
+const PEER_TYPES = new Set(['input', 'snapshot', 'config', 'enemies', 'build'])
 
 /** 是不是服务端信号（而非业务转发消息）。 */
 export function isServerSignal(m: CoopMessage): m is ServerSignal {
@@ -186,6 +207,30 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
       })
     }
     return { type: 'enemies', seq, enemies: snaps }
+  }
+  if (type === 'build') {
+    const weaponId = m.weaponId
+    const stats = m.stats as Record<string, unknown> | undefined
+    if (typeof weaponId !== 'string' || typeof stats !== 'object' || stats === null) return null
+    const fields: (keyof BuildStats)[] = [
+      'damage',
+      'cooldownMs',
+      'bulletSpeed',
+      'spreadDeg',
+      'pellets',
+      'lifeMs',
+      'moveSpeed',
+      'maxHp',
+      'maxStamina',
+      'iframeMs',
+    ]
+    const out = {} as BuildStats
+    for (const f of fields) {
+      const v = stats[f]
+      if (typeof v !== 'number' || !Number.isFinite(v)) return null
+      out[f] = v
+    }
+    return { type: 'build', weaponId, stats: out }
   }
   // snapshot
   const { x, y, facingRad, hp, maxHp } = m

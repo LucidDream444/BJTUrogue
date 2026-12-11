@@ -3,7 +3,7 @@
   "_comment": "联机(2人合作)平衡缩放。房主权威：房主按这些倍率缩放敌人与奖励，单人(playerCount<2)不生效。",
   "_owner": "联机功能(D5 牵头)。改动这里不需要重新构建，也不影响单人模式的任何数值。",
   "players": 2,
-  "enemyHpMultiplier": 2.0,
+  "enemyHpMultiplier": 1.8,
   "enemyDamageMultiplier": 1.0,
   "enemyCountMultiplier": 1.0,
   "chestWeaponCount": 2

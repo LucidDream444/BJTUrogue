@@ -34,6 +34,28 @@ describe('联机协议 parseMessage', () => {
     ).toEqual({ type: 'snapshot', seq: 1, x: 0, y: 0, facingRad: 0, hp: 50, maxHp: 50 })
   })
 
+  it('解析访客成长 build', () => {
+    const stats = {
+      damage: 10,
+      cooldownMs: 250,
+      bulletSpeed: 520,
+      spreadDeg: 5,
+      pellets: 1,
+      lifeMs: 1000,
+      moveSpeed: 260,
+      maxHp: 50,
+      maxStamina: 100,
+      iframeMs: 500,
+    }
+    expect(parseMessage({ type: 'build', weaponId: 'pencil', stats })).toEqual({
+      type: 'build',
+      weaponId: 'pencil',
+      stats,
+    })
+    expect(parseMessage({ type: 'build', weaponId: 'x' })).toBeNull()
+    expect(parseMessage({ type: 'build', weaponId: 'x', stats: { damage: 'nope' } })).toBeNull()
+  })
+
   it('解析敌人权威快照', () => {
     expect(
       parseMessage({
