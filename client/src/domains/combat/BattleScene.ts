@@ -628,6 +628,10 @@ export class BattleScene extends Phaser.Scene {
       (m: CoopMessage) => {
         runtime.onMessage(m)
         if (m.type === 'enemies') this.coopLatestEnemies = m.enemies
+        // 房主：把访客输入（位置/朝向/开火）喂给远程射手，驱动访客的武器。
+        if (m.type === 'input' && role === 'host') {
+          this.session.setGuestInput(m.x, m.y, m.facingRad, m.firing === true)
+        }
       },
       () => runtime.onOpen(),
       () => runtime.onClose(),
@@ -649,6 +653,7 @@ export class BattleScene extends Phaser.Scene {
       facingRad: p.meleeAngle,
       hp: p.model.hp,
       maxHp: p.model.maxHp,
+      firing: this.session.weapons.firing,
     })
     if (remote && this.remotePlayer) this.remotePlayer.update(remote.x, remote.y)
     else if (this.remotePlayer) this.remotePlayer.hide()
@@ -824,6 +829,7 @@ export class BattleScene extends Phaser.Scene {
         this.difficulty,
         this.stageConfig,
         this.coopPlayerCount,
+        this.coopRole,
       )
       this.sessionStarted = true
       // 联机：接入中继，房主广播快照、访客发输入，并各自渲染对方的幽灵。

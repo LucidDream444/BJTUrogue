@@ -166,13 +166,15 @@ describe('联机运行时 CoopRuntime', () => {
     expect(sent[1]).toMatchObject({ type: 'snapshot', seq: 2 })
   })
 
-  it('访客发 input（不含血量）', () => {
+  it('访客发 input（不含血量，带开火意图）', () => {
     const sent: CoopMessage[] = []
     const rt = new CoopRuntime('guest', (m) => sent.push(m), { sendIntervalMs: 100 })
     rt.onOpen()
     rt.onMessage({ type: 'peer_joined', role: 'host' })
     rt.tick(0, own)
-    expect(sent[0]).toEqual({ type: 'input', seq: 1, x: 10, y: 20, facingRad: 0.5 })
+    expect(sent[0]).toEqual({ type: 'input', seq: 1, x: 10, y: 20, facingRad: 0.5, firing: false })
+    rt.tick(100, { ...own, firing: true })
+    expect(sent[1]).toMatchObject({ type: 'input', firing: true })
   })
 
   it('收到对方消息后折成 remote 位置', () => {

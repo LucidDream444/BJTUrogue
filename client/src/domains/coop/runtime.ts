@@ -27,6 +27,8 @@ export interface CoopOwnState {
   facingRad: number
   hp: number
   maxHp: number
+  /** 是否正在开火（访客发给房主，房主据此驱动访客的远程武器）。 */
+  firing?: boolean
 }
 
 export class CoopRuntime {
@@ -89,7 +91,14 @@ export class CoopRuntime {
           maxHp: own.maxHp,
         })
       } else {
-        this.send({ type: 'input', seq, x: own.x, y: own.y, facingRad: own.facingRad })
+        this.send({
+          type: 'input',
+          seq,
+          x: own.x,
+          y: own.y,
+          facingRad: own.facingRad,
+          firing: own.firing === true,
+        })
       }
     }
     return this._remote
