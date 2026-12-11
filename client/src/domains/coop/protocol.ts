@@ -1,0 +1,136 @@
+/**
+ * 联机消息协议（与 `server/apps/coop/` 中继对齐）。
+ *
+ * 房主权威：房主跑完整模拟，向访客广播**权威快照**；访客只发**输入**。
+ * 服务端中继**不解释**任何游戏状态，只做三件事：配对、转发、通知双方对方上线/掉线。
+ *
+ * 纯逻辑、零 Phaser、零 DOM —— node 下可直接单测。
+ */
+
+export type CoopRole = 'host' | 'guest'
+
+/** 服务端生成（非转发）：建房/加入的 REST 响应。 */
+export interface RoomCreated {
+  room_code: string
+}
+export interface RoomJoined {
+  room_code: string
+  role: 'guest'
+}
+
+/**
+ * 服务端生成（非转发）的消息。`type` 固定，客户端据此分支。
+ * 转发的业务消息（`snapshot` / `input`）服务端原样透传，不在这里定义。
+ */
+export type ServerSignal =
+  | { type: 'peer_joined'; role: CoopRole }
+  | { type: 'peer_left' }
+  | { type: 'error'; code: string; detail: string }
+
+/**
+ * 访客输入。房主把它应用到「远程玩家」上。
+ * 只发意图（坐标/朝向），不发明细动作 —— 移动逻辑由房主端统一结算。
+ */
+export interface GuestInput {
+  type: 'input'
+  /** 输入序号，房主用来判断乱序/去重。 */
+  seq: number
+  x: number
+  y: number
+  facingRad: number
+}
+
+/**
+ * 房主权威快照：房主这一帧的玩家状态。首期只同步**位置/朝向/血量**，
+ * 敌人与奖励的同步在后续里程碑加字段（协议向后兼容：加字段不改 `type`）。
+ */
+export interface HostSnapshot {
+  type: 'snapshot'
+  seq: number
+  x: number
+  y: number
+  facingRad: number
+  hp: number
+  maxHp: number
+}
+
+/** 业务消息（房主↔访客，服务端透传）。 */
+export type PeerMessage = GuestInput | HostSnapshot
+
+export type CoopMessage = ServerSignal | PeerMessage
+
+/** 服务端信号（非转发）的 `type` 集合。 */
+const SIGNAL_TYPES = new Set(['peer_joined', 'peer_left', 'error'])
+/** 业务消息的 `type` 集合。 */
+const PEER_TYPES = new Set(['input', 'snapshot'])
+
+/** 是不是服务端信号（而非业务转发消息）。 */
+export function isServerSignal(m: CoopMessage): m is ServerSignal {
+  return SIGNAL_TYPES.has((m as CoopMessage).type)
+}
+
+/**
+ * 解析并校验一条来自 WebSocket 的 JSON 消息。非法 / 不认识的消息返回 `null`
+ * （调用方静默丢弃，绝不让坏消息打断游戏主循环）。
+ */
+export function parseMessage(raw: unknown): CoopMessage | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const m = raw as Record<string, unknown>
+  const type = m.type
+  if (typeof type !== 'string') return null
+  if (SIGNAL_TYPES.has(type)) return parseSignal(type, m)
+  if (PEER_TYPES.has(type)) return parsePeer(type, m)
+  return null
+}
+
+function parseSignal(type: string, m: Record<string, unknown>): CoopMessage | null {
+  if (type === 'peer_joined') {
+    const role = m.role
+    if (role !== 'host' && role !== 'guest') return null
+    return { type: 'peer_joined', role }
+  }
+  if (type === 'peer_left') return { type: 'peer_left' }
+  // error
+  const code = typeof m.code === 'string' ? m.code : 'unknown'
+  const detail = typeof m.detail === 'string' ? m.detail : ''
+  return { type: 'error', code, detail }
+}
+
+function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null {
+  const seq = finiteNum(m.seq, 0)
+  if (type === 'input') {
+    const x = m.x
+    const y = m.y
+    const facingRad = m.facingRad
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(facingRad)) return null
+    return { type: 'input', seq, x: x as number, y: y as number, facingRad: facingRad as number }
+  }
+  // snapshot
+  const { x, y, facingRad, hp, maxHp } = m
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(facingRad) ||
+    !Number.isFinite(hp) ||
+    !Number.isFinite(maxHp)
+  )
+    return null
+  return {
+    type: 'snapshot',
+    seq,
+    x: x as number,
+    y: y as number,
+    facingRad: facingRad as number,
+    hp: hp as number,
+    maxHp: maxHp as number,
+  }
+}
+
+function finiteNum(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
+}
+
+/** 房码校验：6 位，去掉了易混字符 0/O、1/I/L。与服务端字母表一致。 */
+export function isValidRoomCode(code: string): boolean {
+  return /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(code.trim().toUpperCase())
+}

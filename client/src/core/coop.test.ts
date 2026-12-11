@@ -66,6 +66,8 @@ describe('联机缩放 coop.json', () => {
 
   it('非法 coop 配置被拒绝', () => {
     expect(() => validateCoop({ schemaVersion: 1, players: 1 })).toThrow()
-    expect(() => validateCoop({ ...readJson('coop.json'), chestWeaponCount: 0 })).toThrow()
+    expect(() =>
+      validateCoop({ ...(readJson('coop.json') as Record<string, unknown>), chestWeaponCount: 0 }),
+    ).toThrow()
   })
 })
