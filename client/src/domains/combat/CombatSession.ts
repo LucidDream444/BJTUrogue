@@ -130,6 +130,7 @@ export class CombatSession {
     readonly rewardDefs: RewardDef[],
     readonly difficulty: Difficulty,
     private stageConfig: StageCollisionConfig,
+    readonly coopPlayerCount = 1,
   ) {
     this.weaponRng = new Rng((cfg.arena.seed ^ 0x57454150) >>> 0)
     // 每局独立的武器表，角色专属武器随弈川入场。
@@ -186,6 +187,7 @@ export class CombatSession {
       bundle,
       cfg,
       difficulty,
+      coopPlayerCount,
       () => this.player.view(),
       cfg.arena.seed,
       {

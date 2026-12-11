@@ -4,7 +4,7 @@ import { EnemySystem, type EnemySystemNavOptions, type LightPort } from '@/domai
 import { JuiceDirector } from '@/domains/enemies/presentation/JuiceDirector'
 import type { GameClock } from '@/core/time'
 import type { TypedBus, Unsubscribe, EnemyKind, GameEvents } from '@/core/events'
-import type { ConfigBundle, Difficulty } from '@/core/config'
+import { coopScaledModifiers, type ConfigBundle, type Difficulty } from '@/core/config'
 import type { HitResult, TickTarget } from '@/core/actor/damage'
 import type { CombatConfig } from './config'
 import type { CombatEvents } from './events'
@@ -61,6 +61,7 @@ export class EnemyBridge implements BulletContactPort {
     private readonly bundle: ConfigBundle,
     private readonly cfg: CombatConfig,
     private readonly difficulty: Difficulty,
+    private readonly coopPlayerCount: number,
     player: () => PlayerPort,
     seed: number,
     nav?: EnemySystemNavOptions,
@@ -102,8 +103,16 @@ export class EnemyBridge implements BulletContactPort {
     })
     this.group = this.system.group
     this.system.create()
+    // 联机：把首层怪物的血量/伤害/速度也按人数缩放（EnemySystem 构造时只按难度算）。
+    this.applyModifiers()
     this.juice = new JuiceDirector({ scene, bus: commonBus, clock, bundle, enemies: this.system })
     this.juice.create()
+  }
+  /** 按难度 + 联机人数刷新敌人派生倍率（血量/伤害/速度/数量）。 */
+  private applyModifiers(): void {
+    this.system.setDifficultyModifiers(
+      coopScaledModifiers(this.bundle, this.difficulty, this.coopPlayerCount),
+    )
   }
   /**
    * 穿透期间的**帧伤节拍**（毫秒）。D1 的穿透特殊效果按它触发，不要每帧都触发 ——
@@ -124,8 +133,7 @@ export class EnemyBridge implements BulletContactPort {
     const next = Math.max(1, Math.min(this.cfg.arena.maxStages, Math.floor(floor)))
     if (next === this.floor) return
     this.floor = next
-    const base = this.bundle.difficulty.difficulties[this.difficulty]
-    this.system.setDifficultyModifiers({ ...base })
+    this.applyModifiers()
   }
   contact(id: number, target: Phaser.GameObjects.GameObject, damage: number): HitResult {
     const cfg = this.bundle.enemies.enemies.tank.frameDamage.bullet

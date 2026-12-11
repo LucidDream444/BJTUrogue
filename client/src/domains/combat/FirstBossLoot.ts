@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { isMobileLike } from '@/core/mobileShell'
 import { WEAPON_ART } from '@/core/assetManifest'
+import { coopChestWeaponCount } from '@/core/config'
 import type { WeaponId } from './config'
 import { textureKeyFor } from '@/core/assets'
 import type { CombatSession } from './CombatSession'
@@ -184,18 +185,34 @@ export class FirstBossLoot {
     chest.state = 'dropped'
     chest.openedAt = this.session.clock.nowMs
     chest.image.setTint(0x87cfff).setAlpha(0.6)
-    const item = this.drop(
-      this.session.chooseRandomWeaponId() ?? 'pulse',
-      chest.image.x + cfg.visualSize,
-      chest.image.y,
-      true,
-      chest,
-    )
+    // 联机：宝箱房武器数量按人数缩放（单人 1 把，2 人每人 1 把）。放在同一条
+    // 水平线上错开，互不遮挡；每把都是「这一箱」的货，拾取后把箱子标成已完成。
+    const count = coopChestWeaponCount(this.session.bundle, this.session.coopPlayerCount)
+    const droppedIds = new Set<WeaponId>()
+    for (let i = 0; i < count; i++) {
+      const id = this.pickDistinctWeapon(droppedIds)
+      if (id === null) break
+      droppedIds.add(id)
+      const offset = cfg.visualSize * (i - (count - 1) / 2)
+      const item = this.drop(id, chest.image.x + offset, chest.image.y, true, chest)
+      if (i === 0) {
+        item.label.setText(
+          this.session.cfg.weapons.find((w) => w.id === id)!.name +
+            (this.mobile ? ' · 靠近自动拾取 / 互动键' : ' · 靠近自动拾取 / E'),
+        )
+      }
+    }
     chest.hint.setText(this.mobile ? '宝箱已开启 · 靠近后点互动键' : '宝箱已开启 · 靠近武器按 E')
-    item.label.setText(
-      this.session.cfg.weapons.find((w) => w.id === item.id)!.name +
-        (this.mobile ? ' · 靠近自动拾取 / 互动键' : ' · 靠近自动拾取 / E'),
-    )
+  }
+  /** 抽一把不在 `avoid` 里、也不在玩家背包里的武器；抽不中就返回 null。 */
+  private pickDistinctWeapon(avoid: Set<WeaponId>): WeaponId | null {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const id = this.session.chooseRandomWeaponId()
+      if (id === null) return null
+      if (!avoid.has(id)) return id
+    }
+    // 8 次都撞车（池子极小才会）：退回任意一把，宁可重复也不空箱。
+    return this.session.chooseRandomWeaponId()
   }
   private pickup(item: GroundWeapon): void {
     if (this.session.inventory.includes(item.id)) {

@@ -1,5 +1,5 @@
 import type { ConfigBundle, Difficulty } from '@/core/config'
-import { deriveGrabber, deriveSplitterGeneration, deriveTank } from '@/core/config'
+import { coopScaledModifiers, deriveGrabber, deriveSplitterGeneration, deriveTank } from '@/core/config'
 import { deriveStats, type CombatConfig } from './config'
 /**
  * **一间房**的刷怪计划。D2 只给「这一间该有多难」的抽象量（`Room.budget`），
@@ -25,13 +25,14 @@ export function roomPlan(
   difficulty: Difficulty,
   growth: number,
   floor = cfg.arena.maxStages,
+  coopPlayerCount = 1,
 ) {
   if (!Number.isFinite(growth) || growth < 0)
     // 非有限值一路乘下去会得到 `NaN`，而 `NaN` 喂给 `Math.round` 还是 `NaN`，
     // 最后落到「刷几只」上 —— `for (let i = 0; i < NaN; i++)` **一只都不刷**，
     // 不抛异常。于是「预算算错了」表现成「这一间房是空的」，而清房判定当帧就成立。
     throw new Error(`房间强度倍数非法：${growth}（威胁预算 ÷ budgetBase 才是它）`)
-  const d = bundle.difficulty.difficulties[difficulty],
+  const d = coopScaledModifiers(bundle, difficulty, coopPlayerCount),
     a = cfg.arena
   return {
     splitters: Math.max(1, Math.round(a.initialSplitters * growth * d.enemyCount)),

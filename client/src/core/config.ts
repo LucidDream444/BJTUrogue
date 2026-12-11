@@ -90,6 +90,26 @@ export interface DifficultyModifiers {
   enemyCount: number
 }
 
+/**
+ * 联机（2 人合作）平衡缩放。房主权威：房主按这些倍率缩放敌人与奖励，
+ * 单人（`playerCount < 2`）不生效。
+ *
+ * 数值落在 `client/public/config/coop.json`（红线 2：不写死在代码里）。
+ */
+export interface CoopConfig {
+  schemaVersion: number
+  /** 目标联机人数（本期固定 2）。 */
+  players: number
+  /** 怪物血量倍率。 */
+  enemyHpMultiplier: number
+  /** 怪物伤害倍率。 */
+  enemyDamageMultiplier: number
+  /** 怪物数量倍率。 */
+  enemyCountMultiplier: number
+  /** 宝箱房开出的武器数量（单人固定 1，联机 = 每人一把）。 */
+  chestWeaponCount: number
+}
+
 export interface AiConfig {
   nearTickHz: number
   farTickHz: number
@@ -714,6 +734,7 @@ export interface ConfigBundle {
   balance: BalanceConfig
   difficulty: DifficultyConfig
   enemies: EnemiesConfig
+  coop: CoopConfig
 }
 
 // ---------------------------------------------------------------- 校验
@@ -755,11 +776,68 @@ export function parseConfigBundle(raw: {
   balance: unknown
   difficulty: unknown
   enemies: unknown
+  coop?: unknown
 }): ConfigBundle {
   const balance = validateBalance(raw.balance)
   const difficulty = validateDifficulty(raw.difficulty)
   const enemies = validateEnemies(raw.enemies)
-  return { balance, difficulty, enemies }
+  // `coop` 可缺省：旧的测试场 / 宿主不加载 coop.json 时回退到「无联机缩放」，
+  // 绝不因此让单人模式炸掉。生产入口（BattleScene / MainMenuScene）会显式传 coop.json。
+  const coop = raw.coop == null ? DEFAULT_COOP : validateCoop(raw.coop)
+  return { balance, difficulty, enemies, coop }
+}
+
+/** 缺省联机配置：所有倍率为 1、宝箱 1 把 —— 即「没有联机缩放」。 */
+export const DEFAULT_COOP: CoopConfig = {
+  schemaVersion: 1,
+  players: 2,
+  enemyHpMultiplier: 1,
+  enemyDamageMultiplier: 1,
+  enemyCountMultiplier: 1,
+  chestWeaponCount: 1,
+}
+
+export function validateCoop(raw: unknown): CoopConfig {
+  const r = need(raw as Record<string, unknown>, 'coop')
+  return {
+    schemaVersion: needNumber(r.schemaVersion, 'coop.schemaVersion', { min: 1 }),
+    players: needNumber(r.players, 'coop.players', { min: 2 }),
+    enemyHpMultiplier: needNumber(r.enemyHpMultiplier, 'coop.enemyHpMultiplier', { min: 1 }),
+    enemyDamageMultiplier: needNumber(r.enemyDamageMultiplier, 'coop.enemyDamageMultiplier', {
+      min: 0,
+    }),
+    enemyCountMultiplier: needNumber(r.enemyCountMultiplier, 'coop.enemyCountMultiplier', {
+      min: 0,
+    }),
+    chestWeaponCount: needNumber(r.chestWeaponCount, 'coop.chestWeaponCount', { min: 1 }),
+  }
+}
+
+/**
+ * 按联机人数缩放难度倍率。单人（`playerCount < 2`）原样返回。
+ *
+ * 这是**唯一**该用于派生敌人血量/伤害/速度的地方：`EnemySystem` 的
+ * `setDifficultyModifiers` 与 `roomPlan` 都从这里取，保证联机倍率只在一处生效。
+ */
+export function coopScaledModifiers(
+  bundle: ConfigBundle,
+  difficulty: Difficulty,
+  playerCount: number,
+): DifficultyModifiers {
+  const d = bundle.difficulty.difficulties[difficulty]
+  if (playerCount < 2) return { ...d }
+  const c = bundle.coop
+  return {
+    enemyHp: d.enemyHp * c.enemyHpMultiplier,
+    enemyDamage: d.enemyDamage * c.enemyDamageMultiplier,
+    enemySpeed: d.enemySpeed,
+    enemyCount: d.enemyCount * c.enemyCountMultiplier,
+  }
+}
+
+/** 宝箱房开出几把武器：单人 1 把，联机按 `coop.chestWeaponCount`。 */
+export function coopChestWeaponCount(bundle: ConfigBundle, playerCount: number): number {
+  return playerCount >= 2 ? bundle.coop.chestWeaponCount : 1
 }
 
 export function validateBalance(raw: unknown): BalanceConfig {
@@ -1553,7 +1631,7 @@ function validateGrabber(raw: unknown): GrabberDef {
  * 三份配置表的文件名。**这是唯一来源** —— fetch 加载与 Phaser loader 都读它，
  * 免得两处各写一遍然后漂移。
  */
-export const CONFIG_FILE_NAMES = ['balance.json', 'difficulty.json', 'enemies.json'] as const
+export const CONFIG_FILE_NAMES = ['balance.json', 'difficulty.json', 'enemies.json', 'coop.json'] as const
 
 export type ConfigFileName = (typeof CONFIG_FILE_NAMES)[number]
 
@@ -1604,11 +1682,12 @@ export async function loadConfigBundle(base: string): Promise<ConfigBundle> {
     }
   }
 
-  const [balance, difficulty, enemies] = await Promise.all([
+  const [balance, difficulty, enemies, coop] = await Promise.all([
     fetchJson('balance.json'),
     fetchJson('difficulty.json'),
     fetchJson('enemies.json'),
+    fetchJson('coop.json'),
   ])
 
-  return parseConfigBundle({ balance, difficulty, enemies })
+  return parseConfigBundle({ balance, difficulty, enemies, coop })
 }

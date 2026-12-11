@@ -204,6 +204,8 @@ export interface BattleSceneData {
   skillLabLevel?: number
   /** 主菜单传入的共享档;测试场不传,战斗自己新建。 */
   store?: ProfileStore
+  /** 联机人数：1 = 单人（默认），2 = 房主侧的 2 人合作。 */
+  coopPlayerCount?: number
 }
 
 export interface SkillLabState {
@@ -225,6 +227,8 @@ export class BattleScene extends Phaser.Scene {
   private loadout!: LoadoutHud
   private skillHud!: SkillHud
   private difficulty: Difficulty = 'normal'
+  /** 联机人数：1 = 单人（默认），2 = 房主侧的 2 人合作。驱动怪物/奖励缩放。 */
+  private coopPlayerCount = 1
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
   private launchSeed: number | undefined
   private skillLab = false
@@ -544,6 +548,7 @@ export class BattleScene extends Phaser.Scene {
   }
   init(data: BattleSceneData = {}): void {
     this.difficulty = data.difficulty ?? 'normal'
+    this.coopPlayerCount = Math.max(1, data.coopPlayerCount ?? 1)
     this.mode = data.mode === 'bossrush' ? 'bossrush' : 'campaign'
     this.launchSeed = data.seed
     this.launchCharacterId = data.characterId
@@ -600,6 +605,7 @@ export class BattleScene extends Phaser.Scene {
       'balance.json',
       'difficulty.json',
       'enemies.json',
+      'coop.json',
       'combat.json',
       'boss-skills.json',
       'boss-pools.json',
@@ -652,6 +658,7 @@ export class BattleScene extends Phaser.Scene {
         balance: this.cache.json.get('balance.json'),
         difficulty: this.cache.json.get('difficulty.json'),
         enemies: this.cache.json.get('enemies.json'),
+        coop: this.cache.json.get('coop.json'),
       })
       this.cfg = parseCombatConfig(this.cache.json.get('combat.json'))
       this.rewardDefs = parseRewards(this.cache.json.get('rewards.json'))
@@ -728,6 +735,7 @@ export class BattleScene extends Phaser.Scene {
         this.rewardDefs,
         this.difficulty,
         this.stageConfig,
+        this.coopPlayerCount,
       )
       this.sessionStarted = true
       // 首局创建不走 `loadFloor()`，必须在这里先设定一次；否则第零层要等
@@ -1929,7 +1937,7 @@ export class BattleScene extends Phaser.Scene {
     //    `Room.budget` 由 D2 按「到楼梯间的跳数」算（`gen/budget.ts`），
     //    `budgetBase` 是 `t = 0`（出生点旁边那间）的值 —— 比值正好是强度倍数。
     const growth = unit.room.budget / this.rooms.budgetBase
-    const p = roomPlan(this.bundle, this.cfg, this.difficulty, growth, this.layer)
+    const p = roomPlan(this.bundle, this.cfg, this.difficulty, growth, this.layer, this.coopPlayerCount)
     // Elite rooms: one boss from the run's elite pool, shrunk and halved. It keeps
     // movement + barrages but never casts configured skills.
     if (unit.room.kind === 'elite' && this.bossPicks.elites.length > 0) {
