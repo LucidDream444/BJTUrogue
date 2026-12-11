@@ -33,6 +33,13 @@ export default defineConfig({
               changeOrigin: true,
               secure: false,
             },
+            // 联机 WebSocket 中继：本地 dev 双开时让 ws 也转发到后端。
+            '/ws': {
+              target: process.env.VITE_DEV_API_PROXY,
+              changeOrigin: true,
+              secure: false,
+              ws: true,
+            },
           },
         }
       : {}),
