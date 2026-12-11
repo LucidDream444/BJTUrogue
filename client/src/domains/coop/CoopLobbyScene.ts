@@ -264,11 +264,15 @@ export class CoopLobbyScene extends Phaser.Scene {
   private onCoopMessage(m: CoopMessage, role: CoopRole): void {
     this.runtime?.onMessage(m)
     if (m.type === 'config' && role === 'guest') {
+      // 访客：拿到房主的种子/难度才算真正就绪，避免「点了开始还没拿到种子」的竞态。
       this.hostConfig = { seed: m.seed, difficulty: m.difficulty }
+      this.mode = 'ready'
+      this.redraw()
+      return
     }
     if (m.type === 'peer_joined') {
-      this.mode = 'ready'
       if (role === 'host') {
+        this.mode = 'ready'
         // 房主把本局配置推给访客，让双方进同一个世界。
         const difficulty = this.lobbyData.difficulty ?? 'normal'
         const seed = this.lobbyData.seed ?? (Math.floor(Math.random() * 0x7fffffff) >>> 0)
