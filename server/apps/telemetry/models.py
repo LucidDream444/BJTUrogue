@@ -3,6 +3,9 @@ import uuid
 
 from django.db import models
 
+# 客户端“本地游玩（不登录）”按钮点击事件。看板按它统计游客点击次数与独立设备数。
+GUEST_LOGIN_EVENT = "guest_login_click"
+
 
 class TelemetryEvent(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -1,4 +1,5 @@
 import uuid
+from django.contrib.auth import get_user_model
 
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -38,6 +39,10 @@ def payload(
 
 
 class RunScoreSubmitTest(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('score-user', password='score-password')
+        self.client.force_authenticate(self.user)
+
     def submit(self, data):
         return self.client.post("/api/leaderboard/submit/", data, format="json")
 
@@ -64,6 +69,8 @@ class RunScoreSubmitTest(APITestCase):
 
 class LeaderboardListTest(APITestCase):
     def setUp(self):
+        self.user = get_user_model().objects.create_user('reader', password='reader-password')
+        self.client.force_authenticate(self.user)
         anon = uuid.uuid4()
         self.client.post(
             "/api/leaderboard/submit/",

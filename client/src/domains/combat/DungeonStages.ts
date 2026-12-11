@@ -170,6 +170,11 @@ export function roomAt(
   y: number,
   inset = 0,
 ): DungeonRoom | null {
+  // 注意：`inset` 只收房间矩形的四边。判定「进战斗房」时还必须加上
+  // 门洞挡板伸进房内的半厚，见 `roomEnterInset()`。只收玩家半径的话，
+  // 人站在门槛上就会被判成已进房，封门时挡板会把他弹回走廊（11.29 用户报的
+  // 「怪还没打完就从房间卡出来」）。
+
   for (const unit of rooms) {
     const r = unit.room.rect
     if (
@@ -181,6 +186,43 @@ export function roomAt(
       return unit
   }
   return null
+}
+
+/**
+ * 「玩家算不算进战斗房」要收进去的边距。
+ *
+ * 门洞挡板（`DoorBarrier`）以墙中心为轴，向房内伸出 `wallThickness / 2`。
+ * 如果这里只收玩家半径，玩家中心刚过 `半径` 就被判成进房，身体仍压着挡板；
+ * 封门把挡板启用后，Arcade 会沿穿透最浅的一侧把玩家推回走廊 ——
+ * 房间留在 `combatRooms` 里，门却在他身后封死，关卡就卡住了。
+ *
+ * `+ 1` 留 1 像素余量：挡板边缘与身体相切也可能触发一次分离。
+ */
+export function roomEnterInset(playerRadius: number, wallThickness: number): number {
+  return playerRadius + Math.max(0, wallThickness) / 2 + 1
+}
+
+/**
+ * 把一点夹进房间矩形内，四周留 `margin`。
+ *
+ * 战斗房封门之后的兜底：无论玩家是被门槛挡板弹出去、被怪击退，还是高速位移
+ * 穿过了门洞，只要人已经在房间外，就把他拉回挡板内侧。比“再判一次进没进房”
+ * 更直接 —— 门已经封了，玩家本来就不该在外面。
+ */
+export function clampPointInsideRoom(
+  rect: Rect,
+  x: number,
+  y: number,
+  margin: number,
+): Point {
+  const minX = left(rect) + margin
+  const maxX = right(rect) - margin
+  const minY = top(rect) + margin
+  const maxY = bottom(rect) - margin
+  return {
+    x: minX <= maxX ? Math.min(maxX, Math.max(minX, x)) : left(rect) + rect.width / 2,
+    y: minY <= maxY ? Math.min(maxY, Math.max(minY, y)) : top(rect) + rect.height / 2,
+  }
 }
 
 /**

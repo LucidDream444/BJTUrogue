@@ -1,4 +1,7 @@
-import { apiUrl, jsonRequest, type FetchLike } from '../cloud/api'
+import { apiBase, apiUrl, jsonRequest, type FetchLike } from '../cloud/api'
+import { LocalStorageProfileStorage } from '../profile/storage'
+import { flushLocalData, isNativeClient } from '../platform/runtime'
+import { ScoreQueue } from './scoreQueue'
 import { getOrCreateAnonId, randomUuid } from '../net/anonId'
 import { clientVersion } from '../net/clientVersion'
 import type { LeaderboardConfig } from './leaderboardConfig'
@@ -76,10 +79,39 @@ export async function submitRunScore(input: SubmitRunScoreInput): Promise<void> 
         : 0,
     client_version: input.clientVersion ?? clientVersion(),
   }
+  if (isNativeClient()) {
+    const storage = new LocalStorageProfileStorage()
+    const account = storage.read('bjtu-rogue:auth:account')
+    const raw = account ? storage.read(`bjtu-rogue:identity:${encodeURIComponent(account)}`) : null
+    const identity = raw ? JSON.parse(raw) as { id?: string } : null
+    await new ScoreQueue(storage, flushLocalData).enqueue({
+      submissionId: body.submission_id, accountId: identity?.id ?? null,
+      apiBase: apiBase(), payload: body,
+    })
+    return
+  }
   await jsonRequest(fetchImpl, apiUrl('leaderboard/submit/'), {
     method: 'POST',
     body,
   })
+}
+
+export async function fetchLeaderboardWithCache(mode: LeaderboardMode, limit = 50, fetchImpl: FetchLike = DEFAULT_FETCH): Promise<{ rows: LeaderboardRow[]; cached: boolean; fetchedAt: number }> {
+  const key = `bjtu-rogue:leaderboard:${encodeURIComponent(apiBase())}:${mode}:cleared:${limit}`
+  const storage = new LocalStorageProfileStorage()
+  try {
+    const rows = await fetchLeaderboard(mode, limit, fetchImpl)
+    const fetchedAt = Date.now()
+    try { storage.write(key, JSON.stringify({ schemaVersion: 1, fetchedAt, rows })); await flushLocalData() } catch { /* A readable response remains usable when cache write fails. */ }
+    return { rows, fetchedAt, cached: false }
+  } catch (error) {
+    const raw = storage.read(key)
+    if (raw) {
+      const cache = JSON.parse(raw) as { schemaVersion: number; fetchedAt: number; rows: LeaderboardRow[] }
+      if (cache.schemaVersion === 1 && Array.isArray(cache.rows)) return { ...cache, cached: true }
+    }
+    throw new Error(`当前离线且本机没有此榜单缓存：${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 /** 拉排行榜；`mode=bossrush` 按通关耗时，`mode=campaign` 按得分。 */

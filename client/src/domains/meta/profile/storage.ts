@@ -65,6 +65,12 @@ export interface StorageLike {
   removeItem(key: string): void
 }
 
+let installedBackend: StorageLike | null = null
+/** Native bootstrap installs its loaded snapshot before any game scene is imported. */
+export function installProfileStorageBackend(backend: StorageLike): void {
+  installedBackend = backend
+}
+
 /**
  * 浏览器的 `localStorage` 后端。
  *
@@ -102,6 +108,7 @@ export class LocalStorageProfileStorage implements ProfileStorage {
 }
 
 function defaultBackend(): StorageLike | null {
+  if (installedBackend) return installedBackend
   try {
     return typeof globalThis.localStorage === 'undefined' ? null : globalThis.localStorage
   } catch {

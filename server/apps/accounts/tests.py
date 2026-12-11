@@ -1,8 +1,13 @@
+import hashlib
+import secrets
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import Player
+from .models import AdminLoginToken, Player
 from .services import ClaimConflictError, ClaimService, InvalidAnonIdError, PlayerService
 
 User = get_user_model()
@@ -89,15 +94,72 @@ class AdminSessionAPITest(APITestCase):
         ).data["access"]
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
-    def test_staff_jwt_creates_admin_session(self):
+    def issue_link(self, username="403", password="temp123456"):
+        self.login(username, password)
+        resp = self.client.post("/api/auth/admin-session/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        return resp
+
+    @staticmethod
+    def make_token(user, *, expired=False, used=False):
+        raw = secrets.token_urlsafe(32)
+        now = timezone.now()
+        AdminLoginToken.objects.create(
+            user=user,
+            token_hash=hashlib.sha256(raw.encode()).hexdigest(),
+            expires_at=now - timedelta(seconds=1) if expired else now + timedelta(minutes=2),
+            used_at=now if used else None,
+        )
+        return raw
+
+    def test_staff_jwt_returns_one_time_admin_link(self):
         User.objects.create_user(
             "403", password="temp123456", is_staff=True, is_superuser=True
         )
-        self.login("403", "temp123456")
-        resp = self.client.post("/api/auth/admin-session/")
-        self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(resp.data["url"], "/admin/dashboard/")
+        resp = self.issue_link()
+        self.assertRegex(resp.data["url"], r"^/admin/enter/[A-Za-z0-9_-]{20,}/$")
         self.assertIn("sessionid", resp.cookies)
+
+    def test_one_time_link_opens_custom_dashboard_once(self):
+        User.objects.create_user(
+            "403", password="temp123456", is_staff=True, is_superuser=True
+        )
+        url = self.issue_link().data["url"]
+        self.client.logout()
+
+        resp = self.client.get(url)
+        self.assertEqual(resp.status_code, status.HTTP_302_FOUND)
+        self.assertEqual(resp.url, "/admin/dashboard/")
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertEqual(self.client.get("/admin/dashboard/").status_code, 200)
+
+        # 同一个链接第二次打开必须失效，不能变成长期后门。
+        self.client.logout()
+        self.assertEqual(
+            self.client.get(url).status_code, status.HTTP_403_FORBIDDEN
+        )
+
+    def test_expired_admin_link_forbidden(self):
+        staff = User.objects.create_user(
+            "403", password="temp123456", is_staff=True
+        )
+        raw = self.make_token(staff, expired=True)
+        resp = self.client.get(f"/admin/enter/{raw}/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_used_admin_link_forbidden(self):
+        staff = User.objects.create_user(
+            "403", password="temp123456", is_staff=True
+        )
+        raw = self.make_token(staff, used=True)
+        resp = self.client.get(f"/admin/enter/{raw}/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_non_staff_admin_link_forbidden(self):
+        normal = User.objects.create_user("normal", password="normal12345")
+        raw = self.make_token(normal)
+        resp = self.client.get(f"/admin/enter/{raw}/")
+        self.assertEqual(resp.status_code, status.HTTP_403_FORBIDDEN)
 
     def test_non_staff_forbidden(self):
         User.objects.create_user("normal", password="normal12345")

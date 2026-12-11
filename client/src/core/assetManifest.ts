@@ -744,7 +744,15 @@ const BASE_ASSETS: readonly AssetEntry[] = [
     [GENERATED_UI_ART.runSetupFlat, 'ui-run-setup-flat.png', 1024, 1024],
     [GENERATED_UI_ART.flatButtons, 'ui-flat-buttons.png', 1024, 1024],
   ] as const).map(([key, file, width, height]): AssetEntry => ({
-    key, path: `ui/generated/${file}`, placeholder: false, kind: 'image', width, height,
+    key,
+    path: `ui/generated/${file}`,
+    // 升级页底图从未交付，代码里也没有任何地方引用它。若按真实资源加载，
+    // 每次启动都会 404（线上日志里出现 24 次）。标成占位后启动期一个字都不下载，
+    // 真要接入时把这张图放进目录、把这里改回 false 即可。
+    placeholder: key === GENERATED_UI_ART.upgradeFlat,
+    kind: 'image',
+    width,
+    height,
   })),
   {
     key: CAMPUS_MENU_ART.map,

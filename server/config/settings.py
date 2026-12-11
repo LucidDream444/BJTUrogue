@@ -34,6 +34,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "config.client_security.ClientSecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -77,7 +78,8 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": Path(os.environ.get("DJANGO_SQLITE_PATH", str(BASE_DIR / "db.sqlite3"))),
+            "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 20},
         }
     }
 
@@ -125,3 +127,27 @@ SIMPLE_JWT = {
     # 游戏登录走 JWT；默认不写 User.last_login，管理看板会一直显示“从未登录”。
     "UPDATE_LAST_LOGIN": True,
 }
+
+# Schema and transport bounds, deliberately separate from game balance.
+CLIENT_INPUT_LIMITS = {
+    "profile_schemas": list(range(1, 9)), "profile_bytes": 262144,
+    "counter": 999999999, "safe_integer": 9007199254740991,
+    "json_depth": 16, "collection": 256, "string": 4096,
+    "score": 9007199254740991, "elapsed_ms": 604800000,
+    "telemetry_batch": 100,
+}
+CLIENT_AUTHENTICATED_SCORES = os.environ.get("CLIENT_AUTHENTICATED_SCORES", "1") == "1"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+CLIENT_ALLOWED_ORIGINS = [item for item in os.environ.get("CLIENT_ALLOWED_ORIGINS", "bjtu://game,https://localhost").split(',') if item]
+CLIENT_RATE_PATHS = {"login": "/api/auth/token/", "register": "/api/auth/register/", "save": "/api/profile/save/", "score": "/api/leaderboard/submit/", "anonymous": "/api/telemetry/", "feedback": "/api/feedback/"}
+CLIENT_RATE_LIMITS = {"login": 30, "register": 10, "save": 120, "score": 60, "anonymous": 120, "feedback": 20, "write": 120}
+CLIENT_RELEASE_MANIFEST = os.environ.get('CLIENT_RELEASE_MANIFEST', '')
+CLIENT_SERVER_VERSION = os.environ.get('CLIENT_SERVER_VERSION', '1.1.0')
+CLIENT_DOWNLOAD_REPOSITORY = os.environ.get('CLIENT_DOWNLOAD_REPOSITORY', 'LucidDream444/BJTUrogue')
+CLIENT_ENFORCE_VERSIONS = os.environ.get('CLIENT_ENFORCE_VERSIONS', '0') == '1'
+if os.environ.get('DJANGO_REQUIRE_EXISTING_DATABASE') == '1':
+    from django.core.exceptions import ImproperlyConfigured
+    if DATABASES['default']['ENGINE'] == 'django.db.backends.sqlite3' and not Path(DATABASES['default']['NAME']).is_file():
+        raise ImproperlyConfigured('Refusing to create a missing production database')
+FORCE_SCRIPT_NAME = os.environ.get('DJANGO_SCRIPT_NAME') or None

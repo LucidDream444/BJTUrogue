@@ -7,6 +7,7 @@ import {
   CHARACTER_VOICE_CHARACTER_IDS,
   CHARACTER_VOICE_CUES,
   CHARACTER_VOICE_PROFILES,
+  GENERATED_UI_ART,
   PERFORMANCE_LOOP,
   audioUrls,
   characterVoiceKey,
@@ -126,5 +127,11 @@ describe('首领施法音频清单', () => {
       expect(audioUrls(entry!)).toEqual([`assets/audio/sfx/boss/${art.audio}.mp3`])
       expect(() => readFileSync(fileURLToPath(new URL(`../../public/${audioUrls(entry!)[0]}`, import.meta.url)))).not.toThrow()
     }
+  })
+})
+
+describe('生成的界面底图', () => {
+  it('未交付的升级页底图标成占位，启动时不再 404', () => {
+    expect(findAsset(GENERATED_UI_ART.upgradeFlat)?.placeholder).toBe(true)
   })
 })

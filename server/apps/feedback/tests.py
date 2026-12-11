@@ -29,6 +29,7 @@ class FeedbackSubmitTest(APITestCase):
         ticket = FeedbackTicket.objects.get()
         self.assertEqual(ticket.status, TicketStatus.SUBMITTED)
         self.assertEqual(str(ticket.player.anon_id), ANON)
+        self.assertTrue(ticket.guest_submitted)
 
     def test_missing_anon_id_rejected(self):
         resp = self.client.post(
@@ -57,6 +58,7 @@ class FeedbackSubmitTest(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
         ticket = FeedbackTicket.objects.get()
         self.assertEqual(ticket.player.user_id, user.id)
+        self.assertFalse(ticket.guest_submitted)
 
 
 class WorkflowTest(APITestCase):
@@ -107,6 +109,7 @@ class AdminOverviewTest(APITestCase):
             title="管理员能看到我",
             description="d",
             client_version="0.3.1",
+            guest_submitted=True,
         )
 
     def test_staff_can_read_overview(self):
@@ -115,10 +118,17 @@ class AdminOverviewTest(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data["ticket_count"], 1)
         self.assertGreaterEqual(resp.data["user_count"], 2)
+        self.assertEqual(resp.data["guest_player_count"], 1)
+        self.assertEqual(
+            resp.data["known_player_total"],
+            resp.data["user_count"] + resp.data["guest_player_count"],
+        )
+        self.assertEqual(resp.data["guest_login_clicks"], 0)
+        self.assertEqual(resp.data["guest_login_devices"], 0)
         crash = next(c for c in resp.data["categories"] if c["value"] == "crash")
         self.assertEqual(crash["count"], 1)
         self.assertEqual(resp.data["latest_tickets"][0]["title"], "管理员能看到我")
-        self.assertEqual(resp.data["latest_tickets"][0]["player_name"], "匿名玩家")
+        self.assertEqual(resp.data["latest_tickets"][0]["player_name"], "游客")
         self.assertNotIn("anon_id", resp.data["latest_tickets"][0])
 
     def test_non_staff_forbidden(self):

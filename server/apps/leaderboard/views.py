@@ -1,8 +1,11 @@
 from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAuthenticated
+from django.db import transaction, IntegrityError
+from django.conf import settings
+from apps.accounts.services import ClaimService, ClaimConflictError
+from apps.accounts.services import submission_player
 from rest_framework.response import Response
-
-from apps.accounts.services import PlayerService
 
 from .models import RunMode, RunOutcome, RunScore
 from .serializers import RunScoreReadSerializer, RunScoreSubmitSerializer
@@ -11,25 +14,37 @@ from .serializers import RunScoreReadSerializer, RunScoreSubmitSerializer
 class RunScoreCreateView(generics.CreateAPIView):
     """提交一局成绩。`submission_id` 幂等：重试不会重复计分。"""
 
-    permission_classes = [AllowAny]
+    def get_permissions(self):
+        return [IsAuthenticated()] if settings.CLIENT_AUTHENTICATED_SCORES else [AllowAny()]
 
     def create(self, request, *args, **kwargs):
         ser = RunScoreSubmitSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = dict(ser.validated_data)
         anon_id = data.pop("anon_id")
-        player = PlayerService.get_or_create(anon_id)
-        existing = RunScore.objects.filter(
-            submission_id=data["submission_id"]
-        ).select_related("player__user").first()
+        try:
+            player = ClaimService.claim(request.user, anon_id) if request.user.is_authenticated else submission_player(anon_id, request.user)
+        except ClaimConflictError:
+            return Response({"detail": "设备身份归属冲突"}, status=403)
+        existing = RunScore.objects.filter(submission_id=data["submission_id"]).select_related("player__user").first()
         if existing:
-            return Response(
-                RunScoreReadSerializer(existing).data, status=status.HTTP_200_OK
-            )
-        score = RunScore.objects.create(player=player, **data)
+            return self.existing_result(existing, player, data)
+        try:
+            with transaction.atomic():
+                score = RunScore.objects.create(player=player, **data)
+        except IntegrityError:
+            existing = RunScore.objects.select_related("player__user").get(submission_id=data["submission_id"])
+            return self.existing_result(existing, player, data)
         return Response(
             RunScoreReadSerializer(score).data, status=status.HTTP_201_CREATED
         )
+
+    def existing_result(self, existing, player, data):
+        same_owner = (existing.player.user_id == player.user_id) if player.user_id else existing.player_id == player.pk
+        same_body = all(getattr(existing, key) == value for key, value in data.items())
+        if not same_owner or not same_body:
+            return Response({"detail": "submission_id 已被其他账号或不同成绩使用", "code": "submission_conflict"}, status=409)
+        return Response(RunScoreReadSerializer(existing).data, status=200)
 
 
 class LeaderboardListView(generics.ListAPIView):
