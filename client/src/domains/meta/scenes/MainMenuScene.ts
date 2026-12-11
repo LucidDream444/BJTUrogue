@@ -594,6 +594,29 @@ export class MainMenuScene extends Phaser.Scene {
     })
   }
 
+  /** 「联机」入口：进大厅建房/加入，房主把种子和难度带给访客，再一起进战斗。 */
+  private startCoop(): void {
+    if (this.pointerGuarded() || this.startingRun) return
+    if (!this.scene.manager.keys['coop-lobby'] || !this.scene.manager.keys['battle']) {
+      this.state = withNotice(this.state, '这个入口没有注册联机场景（产品入口里才有）')
+      this.refresh()
+      return
+    }
+    if (!this.store.profile.selected.characterId) {
+      this.state = withNotice(this.state, '请先选择角色')
+      this.refresh()
+      return
+    }
+    this.commitSeedDraft()
+    this.startingRun = true
+    this.scene.start('coop-lobby', {
+      difficulty: this.store.profile.selected.difficulty,
+      characterId: this.store.profile.selected.characterId,
+      seed: this.runSeed,
+      store: this.store,
+    })
+  }
+
   /* ------------------------------------------------------- 出发准备：种子 */
 
   /**
@@ -1062,6 +1085,7 @@ export class MainMenuScene extends Phaser.Scene {
           () => this.startRun('campaign'),
           () => this.startRun('bossrush'),
           () => this.escape(),
+          () => this.startCoop(),
         )
         break
       case 'confirm-quit':

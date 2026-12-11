@@ -19,6 +19,10 @@ import {
 import { parseLeaderboardConfig } from '@/domains/meta/leaderboard/leaderboardConfig'
 import { submitRunScore } from '@/domains/meta/leaderboard/leaderboardService'
 import { CombatSession } from '@/domains/combat/CombatSession'
+import { CoopTransport, type WebSocketLike } from '@/domains/coop/transport'
+import { CoopRuntime } from '@/domains/coop/runtime'
+import { RemotePlayer } from '@/domains/coop/RemotePlayer'
+import type { CoopMessage } from '@/domains/coop/protocol'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
 import { StatusHud } from '@/domains/combat/StatusHud'
@@ -206,6 +210,10 @@ export interface BattleSceneData {
   store?: ProfileStore
   /** 联机人数：1 = 单人（默认），2 = 房主侧的 2 人合作。 */
   coopPlayerCount?: number
+  /** 联机角色（房主/访客）；不传 = 单人。 */
+  coopRole?: 'host' | 'guest'
+  /** 联机房间码。 */
+  roomCode?: string
 }
 
 export interface SkillLabState {
@@ -229,6 +237,13 @@ export class BattleScene extends Phaser.Scene {
   private difficulty: Difficulty = 'normal'
   /** 联机人数：1 = 单人（默认），2 = 房主侧的 2 人合作。驱动怪物/奖励缩放。 */
   private coopPlayerCount = 1
+  /** 联机角色：无 = 单人；`host` = 房主（跑模拟广播快照）；`guest` = 访客（发输入渲染房主）。 */
+  private coopRole: 'host' | 'guest' | null = null
+  /** 联机房间码；`coopRole` 非空时才有。 */
+  private coopRoomCode = ''
+  private coopTransport: CoopTransport | null = null
+  private coopRuntime: CoopRuntime | null = null
+  private remotePlayer: RemotePlayer | null = null
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
   private launchSeed: number | undefined
   private skillLab = false
@@ -549,6 +564,8 @@ export class BattleScene extends Phaser.Scene {
   init(data: BattleSceneData = {}): void {
     this.difficulty = data.difficulty ?? 'normal'
     this.coopPlayerCount = Math.max(1, data.coopPlayerCount ?? 1)
+    this.coopRole = data.coopRole ?? null
+    this.coopRoomCode = data.roomCode ?? ''
     this.mode = data.mode === 'bossrush' ? 'bossrush' : 'campaign'
     this.launchSeed = data.seed
     this.launchCharacterId = data.characterId
@@ -590,6 +607,50 @@ export class BattleScene extends Phaser.Scene {
     this.flow = null
     this.resultPresented = false
     this.encounterCodex = null
+  }
+
+  /* ---- 联机运行时（D5 牵头）：接入中继、同步玩家位置、渲染对方幽灵 ---- */
+
+  private setupCoop(): void {
+    if (this.coopRole === null || !this.coopRoomCode) return
+    const role = this.coopRole
+    const runtime = new CoopRuntime(role, (m) => this.coopTransport?.send(m))
+    this.coopRuntime = runtime
+    this.coopTransport = new CoopTransport(
+      {
+        httpOrigin: window.location.origin,
+        createSocket: (url) => new WebSocket(url) as unknown as WebSocketLike,
+      },
+      (m: CoopMessage) => runtime.onMessage(m),
+      () => runtime.onOpen(),
+      () => runtime.onClose(),
+    )
+    this.remotePlayer = new RemotePlayer(this, role === 'host' ? '访客' : '房主')
+    this.coopTransport.connect(this.coopRoomCode, role)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.disposeCoop())
+  }
+
+  private tickCoop(): void {
+    const rt = this.coopRuntime
+    if (!rt) return
+    const p = this.session.player
+    const remote = rt.tick(this.session.clock.nowMs, {
+      x: p.x,
+      y: p.y,
+      facingRad: p.meleeAngle,
+      hp: p.model.hp,
+      maxHp: p.model.maxHp,
+    })
+    if (remote && this.remotePlayer) this.remotePlayer.update(remote.x, remote.y)
+    else if (this.remotePlayer) this.remotePlayer.hide()
+  }
+
+  private disposeCoop(): void {
+    this.coopTransport?.disconnect()
+    this.coopTransport = null
+    this.coopRuntime = null
+    this.remotePlayer?.destroy()
+    this.remotePlayer = null
   }
   preload(): void {
     showLoading()
@@ -738,6 +799,8 @@ export class BattleScene extends Phaser.Scene {
         this.coopPlayerCount,
       )
       this.sessionStarted = true
+      // 联机：接入中继，房主广播快照、访客发输入，并各自渲染对方的幽灵。
+      this.setupCoop()
       // 首局创建不走 `loadFloor()`，必须在这里先设定一次；否则第零层要等
       // 玩家第一次走进房间（`enterRoom`）才全亮，刚进游戏仍是黑的。
       this.applyLightingMode()
@@ -1335,6 +1398,7 @@ export class BattleScene extends Phaser.Scene {
     this.driveGrab(delta)
     this.trackPlayerRoom()
     this.updateTouchUi()
+    this.tickCoop()
     // `F` 只管**换层**（楼梯间里那两个入口）—— 门是走过去就行的，没有"过门键"了。
     // 人活着、没暂停才认 —— 也别在切走标签页的时候吃按键。
     if (

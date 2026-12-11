@@ -3,6 +3,7 @@ import { createRoom, joinRoom, CoopRoomError } from './room'
 import { isValidRoomCode, parseMessage, type CoopMessage } from './protocol'
 import { CoopLink } from './sync'
 import { coopWsUrl } from './transport'
+import { CoopRuntime } from './runtime'
 
 describe('联机协议 parseMessage', () => {
   it('解析服务端信号', () => {
@@ -91,6 +92,57 @@ describe('联机 WebSocket 地址', () => {
     expect(coopWsUrl('ABC234', 'guest', 'https://game.example.com')).toBe(
       'wss://game.example.com/ws/coop/ABC234/?role=guest',
     )
+  })
+})
+
+describe('联机运行时 CoopRuntime', () => {
+  const own = { x: 10, y: 20, facingRad: 0.5, hp: 50, maxHp: 50 }
+
+  it('房主就绪后按节流发 snapshot，未就绪不发', () => {
+    const sent: CoopMessage[] = []
+    const rt = new CoopRuntime('host', (m) => sent.push(m), { sendIntervalMs: 100 })
+    rt.onOpen()
+    rt.onMessage({ type: 'peer_joined', role: 'guest' })
+    expect(rt.tick(0, own)).toBeNull()
+    expect(sent).toEqual([
+      { type: 'snapshot', seq: 1, x: 10, y: 20, facingRad: 0.5, hp: 50, maxHp: 50 },
+    ])
+    expect(rt.tick(50, own)).toBeNull()
+    expect(sent).toHaveLength(1) // 节流中，不再发
+    rt.tick(100, own)
+    expect(sent[1]).toMatchObject({ type: 'snapshot', seq: 2 })
+  })
+
+  it('访客发 input（不含血量）', () => {
+    const sent: CoopMessage[] = []
+    const rt = new CoopRuntime('guest', (m) => sent.push(m), { sendIntervalMs: 100 })
+    rt.onOpen()
+    rt.onMessage({ type: 'peer_joined', role: 'host' })
+    rt.tick(0, own)
+    expect(sent[0]).toEqual({ type: 'input', seq: 1, x: 10, y: 20, facingRad: 0.5 })
+  })
+
+  it('收到对方消息后折成 remote 位置', () => {
+    const rt = new CoopRuntime('host', () => {}, { sendIntervalMs: 100 })
+    rt.onOpen()
+    rt.onMessage({ type: 'peer_joined', role: 'guest' })
+    rt.onMessage({ type: 'input', seq: 1, x: 99, y: 88, facingRad: 1.2 })
+    expect(rt.remote).toEqual({ x: 99, y: 88, facingRad: 1.2 })
+
+    const g = new CoopRuntime('guest', () => {}, { sendIntervalMs: 100 })
+    g.onOpen()
+    g.onMessage({ type: 'peer_joined', role: 'host' })
+    g.onMessage({ type: 'snapshot', seq: 1, x: 1, y: 2, facingRad: 0, hp: 40, maxHp: 50 })
+    expect(g.remote).toEqual({ x: 1, y: 2, facingRad: 0, hp: 40, maxHp: 50 })
+  })
+
+  it('对方掉线清空 remote', () => {
+    const rt = new CoopRuntime('host', () => {}, { sendIntervalMs: 100 })
+    rt.onOpen()
+    rt.onMessage({ type: 'peer_joined', role: 'guest' })
+    rt.onMessage({ type: 'input', seq: 1, x: 1, y: 2, facingRad: 0 })
+    rt.onMessage({ type: 'peer_left' })
+    expect(rt.remote).toBeNull()
   })
 })
 

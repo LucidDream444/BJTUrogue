@@ -54,15 +54,25 @@ export interface HostSnapshot {
   maxHp: number
 }
 
+/**
+ * 房主在双方就绪后发给访客的**本局配置**：让双方跑同一颗种子、同一难度，
+ * 从而进入同一个世界（首期只同步玩家位置，敌人/奖励同步是后续里程碑）。
+ */
+export interface HostConfig {
+  type: 'config'
+  seed: number
+  difficulty: 'easy' | 'normal' | 'hard'
+}
+
 /** 业务消息（房主↔访客，服务端透传）。 */
-export type PeerMessage = GuestInput | HostSnapshot
+export type PeerMessage = GuestInput | HostSnapshot | HostConfig
 
 export type CoopMessage = ServerSignal | PeerMessage
 
 /** 服务端信号（非转发）的 `type` 集合。 */
 const SIGNAL_TYPES = new Set(['peer_joined', 'peer_left', 'error'])
 /** 业务消息的 `type` 集合。 */
-const PEER_TYPES = new Set(['input', 'snapshot'])
+const PEER_TYPES = new Set(['input', 'snapshot', 'config'])
 
 /** 是不是服务端信号（而非业务转发消息）。 */
 export function isServerSignal(m: CoopMessage): m is ServerSignal {
@@ -104,6 +114,13 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     const facingRad = m.facingRad
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(facingRad)) return null
     return { type: 'input', seq, x: x as number, y: y as number, facingRad: facingRad as number }
+  }
+  if (type === 'config') {
+    const seed = m.seed
+    const difficulty = m.difficulty
+    if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return null
+    if (difficulty !== 'easy' && difficulty !== 'normal' && difficulty !== 'hard') return null
+    return { type: 'config', seed, difficulty }
   }
   // snapshot
   const { x, y, facingRad, hp, maxHp } = m
