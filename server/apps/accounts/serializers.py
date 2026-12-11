@@ -1,10 +1,11 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
+from config.input_validation import StrictInputMixin
 
 User = get_user_model()
 
 
-class RegisterSerializer(serializers.ModelSerializer):
+class RegisterSerializer(StrictInputMixin, serializers.ModelSerializer):
     # 课程演示:密码只要求最短 8 位,不做"太常见/纯数字"等严格校验,避免注册莫名失败。
     password = serializers.CharField(write_only=True, min_length=8)
 

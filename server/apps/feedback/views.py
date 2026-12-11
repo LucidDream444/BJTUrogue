@@ -10,8 +10,10 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.services import ClaimConflictError, ClaimService, InvalidAnonIdError
+from apps.accounts.models import Player
+from apps.accounts.services import ClaimConflictError, ClaimService, InvalidAnonIdError, submission_player
 from apps.cloudsave.models import CloudSave
+from apps.telemetry.services import guest_login_stats
 
 from .models import FeedbackCategory, FeedbackTicket, TicketStatus
 from .serializers import FeedbackSerializer
@@ -26,8 +28,9 @@ class FeedbackCreateAPIView(generics.CreateAPIView):
     def perform_create(self, serializer):
         # 带游戏 JWT 提交时，把工单的设备匿名档绑到当前账号，
         # 管理看板就能显示真实用户名，而不是“匿名玩家”。
-        serializer.save()
         user = self.request.user
+        submission_player(serializer.validated_data["anon_id"], user)
+        serializer.save()
         if not (user and user.is_authenticated):
             return
         anon_id = self.request.data.get("anon_id")
@@ -50,13 +53,20 @@ def _overview_data():
         {"value": value, "label": label, "count": category_counts.get(value, 0)}
         for value, label in FeedbackCategory.choices
     ]
+    user_count = User.objects.count()
+    # 未绑定账号的 Player 是历史游客设备：只有提交排行榜/反馈/遥测时才会留下记录。
+    # 它们和账号一起构成“可识别玩家数”，避免只按账号数把游客漏掉。
+    guest_player_count = Player.objects.filter(user__isnull=True).count()
     return {
-        "user_count": User.objects.count(),
+        "user_count": user_count,
+        "guest_player_count": guest_player_count,
+        "known_player_total": user_count + guest_player_count,
         "cloud_save_count": CloudSave.objects.count(),
         "ticket_count": FeedbackTicket.objects.count(),
         "open_ticket_count": FeedbackTicket.objects.exclude(
             status=TicketStatus.CLOSED
         ).count(),
+        **guest_login_stats(),
         "categories": categories,
         "latest_tickets": FeedbackTicket.objects.select_related(
             "player__user"
@@ -64,7 +74,7 @@ def _overview_data():
     }
 
 
-@staff_member_required(login_url="/admin/login/")
+@staff_member_required(login_url="admin:login")
 def dashboard(request):
     """简化维护看板：账号数量/详情 + 按分类筛选的 BUG 日志。"""
     data = _overview_data()
@@ -102,7 +112,9 @@ class AdminOverviewView(APIView):
                 "status": ticket.status,
                 "status_label": ticket.get_status_display(),
                 "player_name": (
-                    ticket.player.user.username
+                    "游客"
+                    if ticket.guest_submitted
+                    else ticket.player.user.username
                     if ticket.player.user
                     else "匿名玩家"
                 ),

@@ -5,6 +5,8 @@
  */
 import { isMobileLike } from '@/core/mobileShell'
 import type { CloudSyncService } from './cloudSyncService'
+import { recordGuestLoginClick } from './guestLoginTelemetry'
+import type { CloudSyncRunResult } from './types'
 
 export interface LocalPlayOptions {
   initialLocalMode?: boolean
@@ -110,19 +112,19 @@ export function mountCloudAuthOverlay(
   }
 
   function refresh(): void {
-    if (cloud.isLoggedIn) {
+    if (cloud.currentAccountKey) {
       setLocalMode(false)
       gate.style.display = 'none'
       badge.style.display = 'flex'
-      badgeName.textContent = `已登录：${cloud.currentAccountKey ?? ''}`
+      badgeName.textContent = `${cloud.connectionState === 'reauth-required' ? '需重新登录' : cloud.connectionState === 'online' ? '已登录' : '离线账号'}：${cloud.currentAccountKey ?? ''}`
     } else if (localMode) {
       gate.style.display = 'none'
       badge.style.display = 'flex'
-      badgeName.textContent = mobile ? '本地模式' : '本地模式 · 进度仅保存在此浏览器'
+      badgeName.textContent = mobile ? '本地模式' : '本地模式 · 进度保存在本机'
     } else {
       gate.style.display = 'flex'
       badge.style.display = 'none'
-      username.focus()
+      if (!mobile) username.focus()
     }
     if (cloud.isLoggedIn) {
       badgeActionBtn.textContent = '退出'
@@ -146,6 +148,34 @@ export function mountCloudAuthOverlay(
     const result = await cloud.sync()
     status.textContent = `云同步结果：${result.kind}`
   }
+
+  let conflictPanel: HTMLDivElement | null = null
+  function showSyncResult(result: CloudSyncRunResult): void {
+    if (result.kind === 'conflict' && !conflictPanel) {
+      const panel = document.createElement('div')
+      conflictPanel = panel
+      panel.style.cssText = 'position:fixed;inset:0;z-index:100001;background:#101728eF;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;padding:24px;color:#fff;font:16px system-ui'
+      for (const event of ['pointerdown', 'pointerup', 'keydown', 'keyup']) panel.addEventListener(event, (e) => e.stopPropagation())
+      const description = document.createElement('div')
+      description.textContent = `两端均有新进度。选择前会完整备份双方存档。\n本地：金币 ${result.local.coins}，局数 ${result.local.runs}；云端：金币 ${result.cloud.coins}，局数 ${result.cloud.runs}。`
+      description.style.whiteSpace = 'pre-wrap'
+      panel.append(description)
+      for (const [label, choice] of [['保留本地进度', 'local'], ['使用云端进度', 'cloud']] as const) {
+        const choose = btn(label, '#405a7b')
+        choose.onclick = () => { choose.disabled = true; void cloud.resolveConflict(choice).then((resolved) => {
+          description.textContent = `处理结果：${resolved.kind}`
+          if (resolved.kind === 'uploaded' || resolved.kind === 'downloaded') { panel.remove(); conflictPanel = null; onAuthChange?.() }
+          else choose.disabled = false
+        }) }
+        panel.append(choose)
+      }
+      const cancel = btn('稍后处理，继续本地游玩', '#555')
+      cancel.onclick = () => { panel.remove(); conflictPanel = null }
+      panel.append(cancel); document.body.append(panel)
+    }
+  }
+
+  const stopSyncResults = cloud.subscribe(showSyncResult)
 
   async function run(label: string, fn: () => Promise<void>): Promise<void> {
     status.textContent = `${label}中…`
@@ -189,6 +219,8 @@ export function mountCloudAuthOverlay(
     void run('登录', () => cloud.login(username.value.trim(), password.value))
   }
   localBtn.onclick = () => {
+    // 先放行本地游玩，再异步记一次点击；网络失败不能挡住按钮。
+    recordGuestLoginClick()
     setLocalMode(true)
     status.textContent = ''
     refresh()
@@ -211,6 +243,8 @@ export function mountCloudAuthOverlay(
 
   refresh()
   return () => {
+    stopSyncResults()
+    conflictPanel?.remove()
     gate.remove()
     badge.remove()
   }

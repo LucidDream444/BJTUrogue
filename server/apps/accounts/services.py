@@ -2,6 +2,8 @@
 import uuid
 
 from django.utils import timezone
+from django.db import transaction
+from rest_framework.exceptions import PermissionDenied
 
 from .models import Player
 
@@ -48,6 +50,7 @@ class PlayerService:
 
 class ClaimService:
     @staticmethod
+    @transaction.atomic
     def claim(user, anon_id) -> Player:
         """把匿名档案绑定到账号；历史反馈/遥测经外键自动继承。
 
@@ -57,9 +60,8 @@ class ClaimService:
         nid = AnonymousIdService.normalize(anon_id)
         if nid is None:
             raise InvalidAnonIdError("非法 anon_id")
-        player = Player.objects.filter(anon_id=nid).first()
-        if player is None:
-            return Player.objects.create(anon_id=nid, user=user)
+        player, _ = Player.objects.get_or_create(anon_id=nid)
+        player = Player.objects.select_for_update().get(pk=player.pk)
         if player.user_id is None:
             player.user = user
             player.save(update_fields=["user"])
@@ -67,3 +69,11 @@ class ClaimService:
         if player.user_id != user.id:
             raise ClaimConflictError("该匿名档案已被其他账号绑定")
         return player
+
+
+def submission_player(anon_id, user):
+    """Reject writes masquerading as an account via a public device ID."""
+    player = PlayerService.get_or_create(anon_id)
+    if player.user_id and (not user.is_authenticated or player.user_id != user.pk):
+        raise PermissionDenied("该设备身份不属于当前账号，请重新登录")
+    return player

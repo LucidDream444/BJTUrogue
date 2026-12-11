@@ -34,8 +34,35 @@ import type { Difficulty } from '@/core/config'
 /** 当前 schema 版本。**改字段语义时加一**，并在 `migrate.ts` 里补一步迁移。 */
 export const PROFILE_SCHEMA_VERSION = 8
 
-/** 存储 key。**只有一个，且版本不在 key 里**（理由见文件头）。 */
+/**
+ * 访客档的存储 key。**版本不在 key 里**（理由见文件头）。
+ *
+ * 登录后的账号档改走 `profileStorageKeyForAccount()` 的独立 key：
+ * 同一台设备切换账号时，金币、解锁、升级必须各归各的。11.29 的反馈
+ * 「同一台设备切换账号，账号数据会互通」就是因为所有账号共用这一个 key。
+ */
 export const PROFILE_STORAGE_KEY = 'bjtu-rogue:profile'
+
+/** 账号档 key 的前缀。账号名经 encodeURIComponent 后拼在后面。 */
+export const PROFILE_ACCOUNT_KEY_PREFIX = 'bjtu-rogue:profile:account:'
+
+/**
+ * 账号档的存储 key。`null` / 空串 = 访客档，返回旧的单档 key。
+ *
+ * 账号名必须编码：用户名允许中文和特殊字符，直接拼进 key 会和前缀里的冒号
+ * 混在一起，两个不同账号可能落到同一个 key（例如 `a:b` 与 `a%3Ab`）。
+ */
+export function profileStorageKeyForAccount(accountKey: string | null): string {
+  const normalized = accountKey?.trim()
+  if (!normalized) return PROFILE_STORAGE_KEY
+  return `${PROFILE_ACCOUNT_KEY_PREFIX}${encodeURIComponent(normalized)}`
+}
+
+/** 账号档的备份 key；访客档沿用原来的备份 key。 */
+export function profileBackupKeyForAccount(accountKey: string | null): string {
+  const key = profileStorageKeyForAccount(accountKey)
+  return key === PROFILE_STORAGE_KEY ? PROFILE_BACKUP_KEY : `${key}:backup`
+}
 
 /**
  * 存档「看不懂」时，原文**原样挪到这里，不删**。

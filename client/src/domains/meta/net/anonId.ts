@@ -36,3 +36,29 @@ export function getOrCreateAnonId(
   }
   return id
 }
+
+/**
+ * 清掉设备匿名 ID。退出账号时调用：
+ * 下一次登录/本地游玩会生成新的匿名身份，不会拿上一个账号已经绑定的 anon_id
+ * 去提交反馈/排行榜（服务端会按 anon_id 归属，从而把新账号的成绩记到旧账号上）。
+ */
+export function clearAnonId(
+  storage: ProfileStorage = new LocalStorageProfileStorage(),
+): void {
+  try {
+    storage.remove(ANON_ID_KEY)
+  } catch {
+    // 清不掉也只是身份延续，不影响本次游戏
+  }
+}
+
+/**
+ * 换一个新的匿名 ID。服务端 `claim` 返回 409（这个 anon_id 已属于别的账号）时用：
+ * 同一台设备切换账号后，旧账号的 anon_id 不能再拿来绑定新账号。
+ */
+export function rotateAnonId(
+  storage: ProfileStorage = new LocalStorageProfileStorage(),
+): string {
+  clearAnonId(storage)
+  return getOrCreateAnonId(storage)
+}

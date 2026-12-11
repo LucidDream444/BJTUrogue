@@ -40,9 +40,11 @@ import {
   buildDungeonStages,
   chestSpotAtCenter,
   chestSpotIn,
+  clampPointInsideRoom,
   FLOOR_STAGE,
   floorSeeds,
   roomAt,
+  roomEnterInset,
   roomIdsOf,
   type DungeonRoom,
   type DungeonStages,
@@ -1445,6 +1447,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.driveGrab(delta)
     this.trackPlayerRoom()
+    this.recontainPlayerInCombatRoom()
     this.updateTouchUi()
     this.tickCoop()
     // `F` 只管**换层**（楼梯间里那两个入口）—— 门是走过去就行的，没有"过门键"了。
@@ -1561,8 +1564,10 @@ export class BattleScene extends Phaser.Scene {
    *
    * ⚠️ `inset` 取玩家半径，与 `roomAt()` 的文档说的同一件事：不取 inset 的话，
    * 人刚跨过门口那条线（身体还有一截在门洞里）就算「进来了」，
-   * 而**封门与刷怪都发生在那一刻** —— 封门是把门洞那一格变成实体，
-   * 玩家的身体正压在上面，物理会把他弹一下。
+   * 而**封门与刷怪都发生在那一刻**。封门后若身体还压着挡板，物理会把玩家
+   * 推回走廊并导致关卡卡住（11.29 用户报的「怪还没打完就从房间卡出来」）。
+   * 这里保持半径级判定，封门后的兜底由 `recontainPlayerInCombatRoom()` 负责：
+   * 它的夹取边距包含挡板半厚，能把人放回挡板内侧。
    */
   private trackPlayerRoom(): void {
     if (this.gameWon || !this.session.player.model.alive) return
@@ -1581,6 +1586,32 @@ export class BattleScene extends Phaser.Scene {
       return
     }
     this.enterRoom(unit)
+  }
+
+  /**
+   * 战斗房封门后的最后一道保险：**人必须在房间里**。
+   *
+   * 11.29 用户报「怪还没打完就从房间卡出来了」。根因是进房判定只收玩家半径，
+   * 而门洞挡板向房内伸 `wallThickness / 2`（40px 墙 = 20px）：玩家中心刚过
+   * 半径就被判进房，身体仍压着随后启用的挡板，Arcade 沿穿透最浅的一侧把他
+   * 推回走廊。房间留在 `combatRooms` 里、门在他身后封死，关卡就卡住了。
+   *
+   * 这里不重做进房判定（那会让贴墙走的人迟迟不算进房），而是在每帧末尾
+   * 把已经跑出去的人夹回挡板内侧。夹取边距包含挡板半厚，所以放回去之后
+   * 身体不会再和挡板重叠。首领房有专门的 `bossArenaBounds`，不在这里处理。
+   */
+  private recontainPlayerInCombatRoom(): void {
+    const unit = this.activeRoom
+    if (!unit || this.combatRooms.size === 0 || unit.room.kind === 'boss') return
+    if (!this.session.player.model.alive) return
+    const player = this.session.player
+    const rect = unit.room.rect
+    const margin = roomEnterInset(player.model.stats.radius, this.rooms.wallThickness) + 2
+    const inside = clampPointInsideRoom(rect, player.x, player.y, margin)
+    if (Math.abs(inside.x - player.x) < 0.5 && Math.abs(inside.y - player.y) < 0.5) return
+    player.body.reset(inside.x, inside.y)
+    player.draw()
+    this.notice.setText(`${this.roomLabel(unit)} · 门已封死，战斗中不能离开房间`)
   }
 
   /**

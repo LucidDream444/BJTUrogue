@@ -5,6 +5,7 @@ from django.shortcuts import redirect
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.accounts.views import admin_login_enter
 from apps.feedback.views import AdminOverviewView, dashboard as staff_dashboard
 
 
@@ -15,11 +16,12 @@ def health(request):
 def logout_to_game(request):
     """退出 Django 管理后台，并让游戏端清掉 JWT（`?logout=1`），回到登录门。"""
     logout(request)
-    return redirect("/?logout=1")
+    return redirect(request.META.get('SCRIPT_NAME', '').rstrip('/') + "/?logout=1")
 
 
 urlpatterns = [
     path("admin/logout-to-game/", logout_to_game, name="logout-to-game"),
+    path("admin/enter/<str:token>/", admin_login_enter, name="admin-login-enter"),
     path("admin/dashboard/", staff_dashboard, name="staff-dashboard"),
     path("admin/", admin.site.urls),
     path("api/health/", health, name="health"),

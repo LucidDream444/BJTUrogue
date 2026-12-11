@@ -304,7 +304,11 @@ export class MainMenuScene extends Phaser.Scene {
     this.cloudSync = new CloudSyncService(this.store)
     this.disposeCloudAuth = mountCloudAuthOverlay(
       this.cloudSync,
-      () => this.refreshAdminEntry(),
+      () => {
+        // 登录/退出会切换本地档（账号档 ↔ 访客档），金币和角色摘要要跟着刷新。
+        this.refresh()
+        this.refreshAdminEntry()
+      },
       {
         initialLocalMode: this.registry.get(LOCAL_PLAY_REGISTRY_KEY) === true,
         onLocalModeChange: (active) => {
@@ -315,7 +319,7 @@ export class MainMenuScene extends Phaser.Scene {
     )
   }
 
-  /** 管理员账号用游戏 JWT 换 Django session，随后直接跳转完整 /admin/。 */
+  /** 管理员账号用游戏 JWT 换一次性登录链接，随后进入自写看板 /admin/dashboard/。 */
   private refreshAdminEntry(): void {
     const cloud = this.cloudSync
     if (!cloud?.isLoggedIn) return

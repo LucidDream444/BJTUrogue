@@ -6,8 +6,17 @@ from .services import InvalidTransitionError, TicketWorkflowService
 
 @admin.register(FeedbackTicket)
 class TicketAdmin(admin.ModelAdmin):
-    list_display = ["title", "category", "severity", "status", "client_version", "player", "created_at"]
-    list_filter = ["status", "category", "severity", "client_version"]
+    list_display = [
+        "title",
+        "category",
+        "severity",
+        "status",
+        "client_version",
+        "guest_submitted",
+        "player",
+        "created_at",
+    ]
+    list_filter = ["status", "category", "severity", "client_version", "guest_submitted"]
     search_fields = ["title", "description", "player__anon_id"]
     readonly_fields = ["created_at", "updated_at", "closed_at", "player"]
     date_hierarchy = "created_at"

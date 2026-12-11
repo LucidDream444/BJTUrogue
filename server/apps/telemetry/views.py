@@ -4,7 +4,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.services import PlayerService
+from apps.accounts.services import submission_player
 
 from .models import TelemetryEvent
 from .serializers import TelemetryBatchSerializer
@@ -20,7 +20,7 @@ class TelemetryIngestView(APIView):
         ser = TelemetryBatchSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
-        player = PlayerService.get_or_create(data["anon_id"])
+        player = submission_player(data["anon_id"], request.user)
         events = [
             TelemetryEvent(
                 player=player,

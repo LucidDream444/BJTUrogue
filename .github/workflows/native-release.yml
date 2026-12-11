@@ -1,0 +1,109 @@
+name: Native clients
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version matching client/distribution.json
+        required: true
+      publish:
+        description: Publish only after device and migration acceptance
+        type: boolean
+        default: false
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm ci --prefix native
+      - run: npm ci --prefix desktop
+      - run: npm run typecheck
+      - run: npm run test:run
+      - shell: pwsh
+        env:
+          VITE_API_BASE_URL: https://www.xyxy123.cn/rogue/api/
+          CLIENT_PLATFORM: windows-x64
+        run: |
+          $config = Get-Content distribution.json -Raw | ConvertFrom-Json
+          if ($config.appVersion -ne '${{ inputs.version }}') { throw 'Version mismatch' }
+          npm exec -- vite build --config vite.native.config.ts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run package --prefix desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path packages/BJTUrogue-win32-x64 -DestinationPath "packages/BJTUrogue-${{ inputs.version }}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: client/packages/*.zip
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm ci --prefix native
+      - name: Build signed APK
+        env:
+          CLIENT_PLATFORM: android
+          VITE_API_BASE_URL: https://www.xyxy123.cn/rogue/api/
+          SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          node -e "if(require('./distribution.json').appVersion!==process.argv[1])process.exit(1)" '${{ inputs.version }}'
+          test -n "$SIGNING_KEY"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/bjtu-release.jks"
+          printf '%s' "$SIGNING_KEY" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          npm exec -- vite build --config vite.native.config.ts
+          npm run sync --prefix native
+          chmod +x native/android/gradlew
+          native/android/gradlew -p native/android assembleRelease --console=plain
+          cp native/android/app/build/outputs/apk/release/app-release.apk "BJTUrogue-${{ inputs.version }}-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: client/*.apk
+  publish:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - name: Publish a complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          test -s "release/BJTUrogue-$RELEASE_VERSION-windows-x64.zip"
+          test -s "release/BJTUrogue-$RELEASE_VERSION-android.apk"
+          python client/tools/write-release-manifest.py --directory release --version "$RELEASE_VERSION"
+          gh release create "v$RELEASE_VERSION" release/* --draft --title "课后勇者 v$RELEASE_VERSION" --notes-file docs/native-release-notes.md
+          if [ '${{ inputs.publish }}' = 'true' ]; then gh release edit "v$RELEASE_VERSION" --draft=false; fi
+          gh release view "v$RELEASE_VERSION" --json assets,isDraft
+          echo 'Only update server manifest/download page after anonymous artifact download verification.'

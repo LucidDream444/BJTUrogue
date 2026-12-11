@@ -66,8 +66,11 @@ import {
   buildDungeonStages,
   chestSpotAtCenter,
   chestSpotIn,
+  clampPointInsideRoom,
   FLOOR_STAGE,
   floorSeeds,
+  roomAt,
+  roomEnterInset,
   roomIdsOf,
   type DungeonRoom,
   type DungeonStages,
@@ -591,5 +594,47 @@ describe('DungeonStages — 道具关 / 宝箱关的宝箱在房间正中心（2
       worst,
       `老口径最近的一次只离中心 ${worst.toFixed(0)}px —— 这组种子里道具房都太小了，得重挑`,
     ).toBeGreaterThan(100)
+  })
+})
+
+describe('DungeonStages — 战斗房封门后的玩家兜底（11.29 用户报的「怪还没打完就卡出房间」）', () => {
+  // `Rect.x/y` 是中心点（见 `model/rect.ts`），这里等价于左上角(0,0)、240×200。
+  const unit = {
+    order: 0,
+    room: { rect: { x: 120, y: 100, width: 240, height: 200 } },
+  } as unknown as DungeonRoom
+  const radius = 16
+  const wallThickness = 40
+
+  it('进房余量包含门洞挡板伸进房内的半厚', () => {
+    const inset = roomEnterInset(radius, wallThickness)
+    expect(inset).toBeGreaterThan(radius + wallThickness / 2)
+
+    // 旧口径：中心刚过 16px 就算进房，但身体（0..32）仍压着向房内伸 20px 的挡板。
+    expect(roomAt([unit], 100, radius, radius)).not.toBeNull()
+
+    // 新口径：同一个点还不算进房；再往里走一格才进。
+    expect(roomAt([unit], 100, radius, inset)).toBeNull()
+    expect(roomAt([unit], 100, inset, inset)).not.toBeNull()
+  })
+
+  it('已经跑出去的人会被夹回挡板内侧', () => {
+    const margin = roomEnterInset(radius, wallThickness) + 2
+    // 门外：y = -8（走廊一侧）。
+    const back = clampPointInsideRoom(unit.room.rect, 100, -8, margin)
+    expect(back.y).toBe(margin)
+    expect(back.y - radius).toBeGreaterThanOrEqual(wallThickness / 2)
+
+    // 门内但贴着挡板：y = 16，同样会被推到 margin。
+    const insideDoor = clampPointInsideRoom(unit.room.rect, 100, 16, margin)
+    expect(insideDoor.y).toBe(margin)
+
+    // 房间正中间不动。
+    expect(clampPointInsideRoom(unit.room.rect, 120, 100, margin)).toEqual({ x: 120, y: 100 })
+  })
+
+  it('房间比两边余量还小时夹到中心，不会把坐标翻到墙外', () => {
+    const tiny = { x: 10, y: 10, width: 20, height: 20 }
+    expect(clampPointInsideRoom(tiny, -50, 90, 30)).toEqual({ x: 10, y: 10 })
   })
 })

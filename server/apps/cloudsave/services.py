@@ -1,4 +1,5 @@
 """模块 D 业务逻辑：云存档的读取与乐观并发写入。"""
+from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from .models import CloudSave
@@ -30,9 +31,12 @@ class CloudSaveService:
         schema_version = profile["schemaVersion"]
         profile_revision = profile["revision"]
         with transaction.atomic():
+            # Lock the always-existing owner even when no save row exists yet.
+            get_user_model().objects.select_for_update().get(pk=user.pk)
             save = CloudSave.objects.select_for_update().filter(user=user).first()
             if save is None:
-                # 服务端还没有存档（或客户端认为不存在）：直接建立。
+                if base_revision != 0:
+                    raise SaveConflictError(0)
                 return CloudSave.objects.create(
                     user=user,
                     payload=profile,
@@ -41,10 +45,12 @@ class CloudSaveService:
                 )
             if base_revision != save.revision:
                 raise SaveConflictError(save.revision)
+            if profile_revision <= save.revision:
+                raise SaveConflictError(save.revision)
             save.payload = profile
             save.schema_version = schema_version
             save.revision = profile_revision
-            save.save(update_fields=["payload", "schema_version", "revision"])
+            save.save(update_fields=["payload", "schema_version", "revision", "updated_at"])
             return save
 
     @staticmethod

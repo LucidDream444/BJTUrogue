@@ -111,6 +111,6 @@ function registerAssetCacheWorker(): void {
     })
 }
 
-if (import.meta.env.PROD) registerAssetCacheWorker()
+if (import.meta.env.PROD && import.meta.env.VITE_NATIVE_BUILD !== 'true') registerAssetCacheWorker()
 
 export default game

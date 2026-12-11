@@ -23,6 +23,7 @@ class FeedbackService:
         repro_steps="",
         client_platform="",
         attachment=None,
+        guest_submitted=False,
     ) -> FeedbackTicket:
         player = PlayerService.get_or_create(anon_id)
         return FeedbackTicket.objects.create(
@@ -35,6 +36,7 @@ class FeedbackService:
             client_version=client_version,
             client_platform=client_platform,
             attachment=attachment,
+            guest_submitted=guest_submitted,
         )
 
 

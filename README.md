@@ -4,37 +4,28 @@
 
 《课后勇者：异次元校园》是一款面向大学生群体的 2D 俯视角轻量化地牢闯关游戏。游戏以校园与梦境交错的异次元为舞台，单局时长较短，适合课后与宿舍休憩等碎片时间游玩。
 
-目前提供 **Windows / Android 客户端**与**浏览器网页端**两种游玩方式。
+目前提供 **Windows / Android 客户端**，客户端的美术、音效与关卡配置随安装包保存在本地。
 
 ---
 
-## 下载与游玩
-
-**推荐下载客户端。** 客户端的美术、音效与关卡配置随安装包保存在本地，启动与进入战斗的速度明显快于网页端；网页端首次加载需要下载较多资源，受网络状况影响较大。
+## 下载客户端
 
 | 平台 | 获取方式 | 说明 |
 |---|---|---|
 | Windows | [Releases 下载](https://github.com/LucidDream444/BJTUrogue/releases/latest) | Windows 10 / 11 64 位，解压后运行 `BJTUrogue.exe`，键鼠操作 |
 | Android | [Releases 下载](https://github.com/LucidDream444/BJTUrogue/releases/latest) | Android 7.0 及以上，安装 APK，横屏触控游玩 |
-| 浏览器 | [打开下载页](http://82.157.132.139:8080/) | 在浏览器中进入下载页，获取 Windows / Android 客户端 |
 
-- 最新版本与更新说明：[GitHub Releases](https://github.com/LucidDream444/BJTUrogue/releases/latest)
-- 当前发布版本：[`v0.2.1`](https://github.com/LucidDream444/BJTUrogue/releases/tag/v0.2.1)
+- 网页版测试：[8080](http://82.157.132.139:8080/) / [HTTPS](https://www.xyxy123.cn/rogue/)
+- 下载页：[8090](http://82.157.132.139:8090/)
+- 最新版本与更新说明：[GitHub Releases](https://github.com/LucidDream444/BJTUrogue/releases)
+- 当前发布版本：[`v0.2.2`](https://github.com/LucidDream444/BJTUrogue/releases/tag/v0.2.2)
 - 客户端覆盖安装可保留本地进度；卸载或清除应用数据前请先导出备份。
-
-### 快速开始（网页端）
-
-1. 打开 [http://82.157.132.139:8090/](http://82.157.132.139:8090/)。
-2. 使用账号登录，或在登录页选择本地游玩。
-3. 首次进入需要加载资源，请耐心等待；后续访问会使用浏览器缓存。
-
-> 如果网页端访问缓慢或入口不可用，请优先使用上方 Windows / Android 客户端。
 
 ### 进度与账号
 
-- 本地进度保存在当前设备/浏览器；登录后可使用云存档与排行榜。
+- 本地进度保存在当前设备；登录后可使用云存档与排行榜。
 - 游戏核心循环不依赖网络：断网或服务端不可用时仍可继续本地游玩。
-- 客户端与网页端使用同一套账号体系；换端时可通过云存档或浏览器进度导出迁移。
+- Windows / Android 客户端使用同一套账号体系；换设备时可通过云存档迁移。
 
 ---
 
@@ -105,10 +96,11 @@ cd client && npm run dev
 | [docs/需求分析与产品设计.md](docs/需求分析与产品设计.md) | 需求基线：P0/P1/P2 需求、R01—R10 风险、UC01—UC11 用例 |
 | [docs/人员分工方案.md](docs/人员分工方案.md) | 五个设计域的划分、域间契约（C1/C2/C3）、三条技术红线 |
 | [docs/技术选型.md](docs/技术选型.md) | 技术栈、客户端架构、配置数据管线、浏览器与移动端适配 |
+| [docs/手机端真机调试.md](docs/手机端真机调试.md) | 真机验证流程：USB 共享网络、Vite 热更新、浏览器版原生面板入口 |
 | [docs/Phaser3性能与引擎事实.md](docs/Phaser3性能与引擎事实.md) | Phaser 3.90 引擎事实与性能约定 |
 | [docs/敌人设计.md](docs/敌人设计.md) | D3：分裂怪与肉盾怪完整规格（数值表、Actor 基类、伤害账本、测试场） |
 | [AGENTS.md](AGENTS.md) | 面向所有 AI 助手的项目约定 |
-| [持续更新12.10.md](持续更新12.10.md) | 改动日志；文件名日期为最后一次改动日期 |
+| [持续更新12.11.md](持续更新12.11.md) | 改动日志；文件名日期为最后一次改动日期 |
 
 ---
 

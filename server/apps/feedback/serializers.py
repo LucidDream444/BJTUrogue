@@ -27,4 +27,11 @@ class FeedbackSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         anon_id = validated_data.pop("anon_id")
-        return FeedbackService.create_ticket(anon_id, **validated_data)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        # 未登录（游客/本地模式）提交时打上标记；之后即使 claim 绑定了账号，
+        # 管理看板也仍按“游客”命名，不会把游客反馈改记到后来的账号名下。
+        guest_submitted = not (user is not None and user.is_authenticated)
+        return FeedbackService.create_ticket(
+            anon_id, guest_submitted=guest_submitted, **validated_data
+        )
