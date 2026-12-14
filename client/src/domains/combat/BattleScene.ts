@@ -262,6 +262,14 @@ export class BattleScene extends Phaser.Scene {
   private coopSyncedGuestHp: number | null = null
   /** 房主：开箱事件订阅（dispose 时退订）。 */
   private coopUnsubChest: (() => void) | null = null
+  /** 双方：拾取武器事件订阅。 */
+  private coopUnsubWeapon: (() => void) | null = null
+  /** 房主：救援进度（毫秒），站尸体旁累积到 10000 复活，离开归 0。 */
+  private coopReviveMs = 0
+  /** 访客：房主是否已阵亡（来自广播）。 */
+  private coopHostDead = false
+  /** 房主：访客最后位置（阵亡时作为尸体位置）。 */
+  private coopGuestLastPos: { x: number; y: number } | null = null
   /** 联机提示文字（对方掉线 / 访客阵亡等）。 */
   private coopNotice: Phaser.GameObjects.Text | null = null
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
@@ -646,6 +654,8 @@ export class BattleScene extends Phaser.Scene {
         if (m.type === 'enemies') {
           this.coopLatestEnemies = m.enemies
           if (m.guestHp !== undefined) this.coopSyncedGuestHp = m.guestHp
+          this.coopHostDead = m.hostDead === true
+          if (m.reviveMs !== undefined) this.coopReviveMs = m.reviveMs
         }
         // 房主：把访客输入（位置/朝向/开火）喂给远程射手，驱动访客的武器。
         if (m.type === 'input' && role === 'host') {
@@ -658,6 +668,10 @@ export class BattleScene extends Phaser.Scene {
         // 访客：房主开箱 → 本地打开同一宝箱、掉同一批武器。
         if (m.type === 'chest' && role === 'guest') {
           this.loot.openChestAt(m.x, m.y, m.weapons as WeaponId[])
+        }
+        // 对端拾取了武器 → 本地移除同一位置的地面武器。
+        if (m.type === 'weapon_picked') {
+          this.loot.removeWeaponAt(m.x, m.y)
         }
         // 对方掉线提示。
         if (m.type === 'peer_left') this.showCoopNotice('对方已断开连接')
@@ -676,11 +690,15 @@ export class BattleScene extends Phaser.Scene {
         this.coopTransport?.send({ type: 'chest', x: e.x, y: e.y, weapons: e.weapons })
       })
     }
+    // 双方：拾取武器时广播给对端。
+    this.coopUnsubWeapon = this.session.bus.on('weapon_picked_up', (e) => {
+      this.coopTransport?.send({ type: 'weapon_picked', x: e.x, y: e.y })
+    })
     this.coopTransport.connect(this.coopRoomCode, role)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.disposeCoop())
   }
 
-  private tickCoop(): void {
+  private tickCoop(delta: number): void {
     const rt = this.coopRuntime
     if (!rt) return
     const p = this.session.player
@@ -695,6 +713,9 @@ export class BattleScene extends Phaser.Scene {
     })
     if (remote && this.remotePlayer) this.remotePlayer.update(remote.x, remote.y)
     else if (this.remotePlayer) this.remotePlayer.hide()
+
+    // 房主：救援/复活状态机（每帧）。
+    this.updateCoopRevive(delta, remote)
 
     // 房主：广播敌人权威状态（联机打怪的「同一批怪」）。10Hz 够用，省带宽。
     if (this.coopRole === 'host' && rt.ready && now - this.coopLastEnemySendMs >= 100) {
@@ -721,6 +742,8 @@ export class BattleScene extends Phaser.Scene {
         enemies: this.session.enemies.enemySnapshots(),
         guestHp: this.coopGuestHp,
         guestMaxHp: this.coopGuestMaxHp,
+        hostDead: !this.session.player.model.alive,
+        reviveMs: this.coopReviveMs,
       })
     }
 
@@ -752,7 +775,19 @@ export class BattleScene extends Phaser.Scene {
       if (model.hp !== this.coopSyncedGuestHp) {
         model.hp = Math.max(0, this.coopSyncedGuestHp)
       }
-      if (this.coopSyncedGuestHp <= 0) this.showCoopNotice('你已阵亡，等待房主…')
+      const guestDead = this.coopSyncedGuestHp <= 0
+      const secs = Math.ceil(this.coopReviveMs / 1000)
+      if (guestDead) {
+        this.showCoopNotice(
+          this.coopReviveMs > 0 ? `你已阵亡，房主救援中 ${secs}s…` : '你已阵亡，等待房主救援…',
+        )
+      } else if (this.coopHostDead) {
+        this.showCoopNotice(
+          this.coopReviveMs > 0 ? `房主已阵亡，救援中 ${secs}s…` : '房主已阵亡，站到尸体旁按救援',
+        )
+      } else if (this.coopNotice && this.coopNotice.text.includes('阵亡')) {
+        this.coopNotice.setVisible(false)
+      }
     }
 
     // 访客：把自己的成长（武器 + 派生数值）同步给房主，1Hz 够（数值不频繁变）。
@@ -777,6 +812,8 @@ export class BattleScene extends Phaser.Scene {
     this.coopLatestEnemies = null
     this.coopUnsubChest?.()
     this.coopUnsubChest = null
+    this.coopUnsubWeapon?.()
+    this.coopUnsubWeapon = null
     this.coopNotice?.destroy()
     this.coopNotice = null
   }
@@ -796,6 +833,60 @@ export class BattleScene extends Phaser.Scene {
         .setDepth(9000)
     } else {
       this.coopNotice.setText(text).setVisible(true)
+    }
+  }
+
+  /** 联机：只要还有一方活着就返回 true（双方都死才 false → 结算）。 */
+  private coopAnyAlive(): boolean {
+    if (this.coopRole === null) return this.session.player.model.alive
+    if (this.coopRole === 'host') {
+      return this.session.player.model.alive || this.coopGuestHp > 0
+    }
+    // guest：自己的存活（同步血量）+ 房主存活（广播）。
+    return this.session.player.model.alive || !this.coopHostDead
+  }
+
+  /** 房主：救援/复活状态机（每帧跑）。一方死、另一方站尸体旁 10s 复活，离开归 0。 */
+  private updateCoopRevive(deltaMs: number, guestPos: { x: number; y: number } | null): void {
+    if (this.coopRole !== 'host') return
+    const hostAlive = this.session.player.model.alive
+    const guestAlive = this.coopGuestHp > 0
+
+    if (guestPos && guestAlive) this.coopGuestLastPos = { x: guestPos.x, y: guestPos.y }
+
+    if (hostAlive && guestAlive) {
+      this.coopReviveMs = 0
+      return
+    }
+    if (!hostAlive && !guestAlive) {
+      this.coopReviveMs = 0
+      return
+    }
+
+    const alivePos = hostAlive
+      ? { x: this.session.player.x, y: this.session.player.y }
+      : guestPos
+    const corpsePos = hostAlive
+      ? (this.coopGuestLastPos ?? guestPos)
+      : { x: this.session.player.x, y: this.session.player.y }
+    if (!alivePos || !corpsePos) {
+      this.coopReviveMs = 0
+      return
+    }
+
+    const dist = Math.hypot(alivePos.x - corpsePos.x, alivePos.y - corpsePos.y)
+    if (dist <= 64) this.coopReviveMs += deltaMs
+    else this.coopReviveMs = 0
+
+    if (this.coopReviveMs >= 10000) {
+      if (hostAlive) {
+        this.coopGuestHp = 1 // 复活访客（最低血量）
+      } else {
+        // 复活房主
+        this.session.player.model.alive = true
+        this.session.player.model.hp = 1
+      }
+      this.coopReviveMs = 0
     }
   }
   preload(): void {
@@ -1546,7 +1637,7 @@ export class BattleScene extends Phaser.Scene {
     this.trackPlayerRoom()
     this.recontainPlayerInCombatRoom()
     this.updateTouchUi()
-    this.tickCoop()
+    this.tickCoop(delta)
     // `F` 只管**换层**（楼梯间里那两个入口）—— 门是走过去就行的，没有"过门键"了。
     // 人活着、没暂停才认 —— 也别在切走标签页的时候吃按键。
     if (
@@ -1601,7 +1692,8 @@ export class BattleScene extends Phaser.Scene {
       this.bossSkills?.update(this.currentBossProfile() ?? -1)
     }
     // Scene.UPDATE在本帧物理事件和全部伤害生产者之后运行，不在单个死亡回调抢先暂停。
-    const outcome = this.flow?.adjudicate(this.session.player.model.alive)
+    // 联机：只要还有一方活着就不结算（另一方进入可被救援的阵亡态）。
+    const outcome = this.flow?.adjudicate(this.coopAnyAlive())
     if (outcome === 'cleared') this.finishRun()
     else if (outcome === 'dead') this.endRun('dead')
     if (this.runEnded) return

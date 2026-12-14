@@ -69,6 +69,8 @@ describe('联机协议 parseMessage', () => {
       enemies: [{ id: 5, kind: 'tank', x: 10, y: 20, hp: 30, maxHp: 60, gen: 0 }],
       guestHp: undefined,
       guestMaxHp: undefined,
+      hostDead: false,
+      reviveMs: undefined,
     })
     // 非法 kind / 缺字段 → null
     expect(parseMessage({ type: 'enemies', seq: 1, enemies: [{ id: 5, kind: 'nope' }] })).toBeNull()

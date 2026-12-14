@@ -266,6 +266,8 @@ export class FirstBossLoot {
   private collect(item: GroundWeapon): void {
     const index = this.ground.indexOf(item)
     if (index < 0) return
+    const x = item.image.x
+    const y = item.image.y
     this.ground.splice(index, 1)
     item.image.destroy()
     item.label.destroy()
@@ -274,6 +276,28 @@ export class FirstBossLoot {
       item.chest.hint.setText(this.mobile ? '已拾取武器 · 点换武器键切换' : '已拾取武器 · 1 / 2 或 Q 切换')
     }
     if (this.choice === item) this.choice = null
+    // 联机：广播拾取，让对端也从地面移除同一把武器。
+    if (this.session.coopRole) {
+      this.session.bus.emit('weapon_picked_up', { x, y })
+    }
+  }
+  /** 联机对端：把 (x,y) 附近的地面武器移除（同步拾取）。 */
+  removeWeaponAt(x: number, y: number): void {
+    let closest: GroundWeapon | null = null
+    let closestDist = 32
+    for (const item of this.ground) {
+      const d = Phaser.Math.Distance.Between(x, y, item.image.x, item.image.y)
+      if (d <= closestDist) {
+        closestDist = d
+        closest = item
+      }
+    }
+    if (!closest) return
+    const index = this.ground.indexOf(closest)
+    this.ground.splice(index, 1)
+    closest.image.destroy()
+    closest.label.destroy()
+    if (this.choice === closest) this.choice = null
   }
   chooseReplacement(slot: number): boolean {
     const item = this.choice

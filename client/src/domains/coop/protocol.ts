@@ -62,6 +62,10 @@ export interface EnemyStateMsg {
   /** 房主记录的访客血量（房主权威结算访客受到的伤害）。缺省表示旧协议。 */
   guestHp?: number
   guestMaxHp?: number
+  /** 房主是否已阵亡（供访客判断是否要去救援房主）。 */
+  hostDead?: boolean
+  /** 当前救援进度（毫秒，0..10000），满 10000 复活。 */
+  reviveMs?: number
 }
 
 /** 访客的派生战斗数值（与 `EffectiveStats` 同构，10 个数字）。 */
@@ -93,6 +97,13 @@ export interface ChestOpenedMsg {
   weapons: string[]
 }
 
+/** 有玩家拾取地面武器后广播，对端据此移除同一位置的地面武器。 */
+export interface WeaponPickedMsg {
+  type: 'weapon_picked'
+  x: number
+  y: number
+}
+
 /**
  * 房主权威快照：房主这一帧的玩家状态。首期只同步**位置/朝向/血量**，
  * 敌人与奖励的同步在后续里程碑加字段（协议向后兼容：加字段不改 `type`）。
@@ -118,14 +129,21 @@ export interface HostConfig {
 }
 
 /** 业务消息（房主↔访客，服务端透传）。 */
-export type PeerMessage = GuestInput | HostSnapshot | HostConfig | EnemyStateMsg | GuestBuild | ChestOpenedMsg
+export type PeerMessage =
+  | GuestInput
+  | HostSnapshot
+  | HostConfig
+  | EnemyStateMsg
+  | GuestBuild
+  | ChestOpenedMsg
+  | WeaponPickedMsg
 
 export type CoopMessage = ServerSignal | PeerMessage
 
 /** 服务端信号（非转发）的 `type` 集合。 */
 const SIGNAL_TYPES = new Set(['peer_joined', 'peer_left', 'error'])
 /** 业务消息的 `type` 集合。 */
-const PEER_TYPES = new Set(['input', 'snapshot', 'config', 'enemies', 'build', 'chest'])
+const PEER_TYPES = new Set(['input', 'snapshot', 'config', 'enemies', 'build', 'chest', 'weapon_picked'])
 
 /** 是不是服务端信号（而非业务转发消息）。 */
 export function isServerSignal(m: CoopMessage): m is ServerSignal {
@@ -220,7 +238,9 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     const guestHp = typeof m.guestHp === 'number' && Number.isFinite(m.guestHp) ? m.guestHp : undefined
     const guestMaxHp =
       typeof m.guestMaxHp === 'number' && Number.isFinite(m.guestMaxHp) ? m.guestMaxHp : undefined
-    return { type: 'enemies', seq, enemies: snaps, guestHp, guestMaxHp }
+    const hostDead = m.hostDead === true
+    const reviveMs = typeof m.reviveMs === 'number' && Number.isFinite(m.reviveMs) ? m.reviveMs : undefined
+    return { type: 'enemies', seq, enemies: snaps, guestHp, guestMaxHp, hostDead, reviveMs }
   }
   if (type === 'build') {
     const weaponId = m.weaponId
@@ -253,6 +273,12 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Array.isArray(weapons)) return null
     if (!weapons.every((w) => typeof w === 'string')) return null
     return { type: 'chest', x: x as number, y: y as number, weapons: weapons as string[] }
+  }
+  if (type === 'weapon_picked') {
+    const x = m.x
+    const y = m.y
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+    return { type: 'weapon_picked', x: x as number, y: y as number }
   }
   // snapshot
   const { x, y, facingRad, hp, maxHp } = m
