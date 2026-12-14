@@ -59,6 +59,9 @@ export interface EnemyStateMsg {
   type: 'enemies'
   seq: number
   enemies: EnemySnap[]
+  /** 房主记录的访客血量（房主权威结算访客受到的伤害）。缺省表示旧协议。 */
+  guestHp?: number
+  guestMaxHp?: number
 }
 
 /** 访客的派生战斗数值（与 `EffectiveStats` 同构，10 个数字）。 */
@@ -206,7 +209,10 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
         gen: e.gen as number,
       })
     }
-    return { type: 'enemies', seq, enemies: snaps }
+    const guestHp = typeof m.guestHp === 'number' && Number.isFinite(m.guestHp) ? m.guestHp : undefined
+    const guestMaxHp =
+      typeof m.guestMaxHp === 'number' && Number.isFinite(m.guestMaxHp) ? m.guestMaxHp : undefined
+    return { type: 'enemies', seq, enemies: snaps, guestHp, guestMaxHp }
   }
   if (type === 'build') {
     const weaponId = m.weaponId

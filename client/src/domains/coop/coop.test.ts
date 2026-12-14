@@ -67,10 +67,23 @@ describe('联机协议 parseMessage', () => {
       type: 'enemies',
       seq: 1,
       enemies: [{ id: 5, kind: 'tank', x: 10, y: 20, hp: 30, maxHp: 60, gen: 0 }],
+      guestHp: undefined,
+      guestMaxHp: undefined,
     })
     // 非法 kind / 缺字段 → null
     expect(parseMessage({ type: 'enemies', seq: 1, enemies: [{ id: 5, kind: 'nope' }] })).toBeNull()
     expect(parseMessage({ type: 'enemies', seq: 1, enemies: 'x' })).toBeNull()
+  })
+
+  it('解析带访客血量的敌人快照', () => {
+    const m = parseMessage({
+      type: 'enemies',
+      seq: 2,
+      enemies: [],
+      guestHp: 30,
+      guestMaxHp: 50,
+    })
+    expect(m).toMatchObject({ type: 'enemies', guestHp: 30, guestMaxHp: 50 })
   })
 
   it('非法消息返回 null（坏数据绝不打断游戏循环）', () => {

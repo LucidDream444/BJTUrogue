@@ -251,6 +251,14 @@ export class BattleScene extends Phaser.Scene {
   private coopLatestEnemies: EnemySnap[] | null = null
   private coopLastEnemySendMs = 0
   private coopLastBuildSendMs = 0
+  /** 访客：房主当前所在的房间 id，用来在房主进新房时把访客传送过去一起打。 */
+  private coopHostRoomId: string | null = null
+  /** 房主：记录访客的血量（房主权威结算访客受到的伤害）。 */
+  private coopGuestHp = 0
+  private coopGuestMaxHp = 0
+  private coopGuestLastHitMs = 0
+  /** 访客：房主同步过来的访客血量。 */
+  private coopSyncedGuestHp: number | null = null
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
   private launchSeed: number | undefined
   private skillLab = false
@@ -630,7 +638,10 @@ export class BattleScene extends Phaser.Scene {
       },
       (m: CoopMessage) => {
         runtime.onMessage(m)
-        if (m.type === 'enemies') this.coopLatestEnemies = m.enemies
+        if (m.type === 'enemies') {
+          this.coopLatestEnemies = m.enemies
+          if (m.guestHp !== undefined) this.coopSyncedGuestHp = m.guestHp
+        }
         // 房主：把访客输入（位置/朝向/开火）喂给远程射手，驱动访客的武器。
         if (m.type === 'input' && role === 'host') {
           this.session.setGuestInput(m.x, m.y, m.facingRad, m.firing === true)
@@ -668,16 +679,59 @@ export class BattleScene extends Phaser.Scene {
     // 房主：广播敌人权威状态（联机打怪的「同一批怪」）。10Hz 够用，省带宽。
     if (this.coopRole === 'host' && rt.ready && now - this.coopLastEnemySendMs >= 100) {
       this.coopLastEnemySendMs = now
+      // 房主权威结算访客受到的伤害：敌人碰到访客位置就扣血（首期简化：固定伤害 +
+      // 500ms 无敌帧，替换掉「访客完全无敌」）。
+      if (this.coopGuestMaxHp <= 0) {
+        this.coopGuestMaxHp = this.session.bundle.balance.baseline.player.maxHp
+        this.coopGuestHp = this.coopGuestMaxHp
+      }
+      const guestPos = rt.remote
+      if (guestPos && now - this.coopGuestLastHitMs >= 500) {
+        for (const e of this.session.enemies.enemySnapshots()) {
+          if (Math.hypot(e.x - guestPos.x, e.y - guestPos.y) < 30) {
+            this.coopGuestLastHitMs = now
+            this.coopGuestHp = Math.max(0, this.coopGuestHp - 10)
+            break
+          }
+        }
+      }
       this.coopTransport?.send({
         type: 'enemies',
         seq: rt.link.nextSeq(),
         enemies: this.session.enemies.enemySnapshots(),
+        guestHp: this.coopGuestHp,
+        guestMaxHp: this.coopGuestMaxHp,
       })
     }
 
     // 访客：把房主的最新敌人快照画成幽灵（访客不本地模拟敌人）。
     if (this.coopRole === 'guest' && this.remoteEnemies && this.coopLatestEnemies) {
       this.remoteEnemies.apply(this.coopLatestEnemies)
+    }
+
+    // 访客：房主进新房时，把访客传送到同一房间，保证一起打怪（否则封门会把
+    // 不在房里的访客锁在门外）。
+    if (this.coopRole === 'guest' && remote) {
+      const hostRoom = roomAt(this.dungeon.rooms, remote.x, remote.y)
+      if (hostRoom && hostRoom.room.id !== this.coopHostRoomId) {
+        this.coopHostRoomId = hostRoom.room.id
+        const spot = this.session.terrain.safeSpawn(
+          remote.x + 48,
+          remote.y,
+          this.session.player.model.stats.radius,
+        )
+        this.session.player.body.reset(spot.x, spot.y)
+      } else if (!hostRoom) {
+        this.coopHostRoomId = null
+      }
+    }
+
+    // 访客：把房主同步的血量应用到本地玩家（HUD 显示真实血量，可被打死）。
+    if (this.coopRole === 'guest' && this.coopSyncedGuestHp !== null) {
+      const model = this.session.player.model
+      if (model.hp !== this.coopSyncedGuestHp) {
+        model.hp = Math.max(0, this.coopSyncedGuestHp)
+      }
     }
 
     // 访客：把自己的成长（武器 + 派生数值）同步给房主，1Hz 够（数值不频繁变）。
