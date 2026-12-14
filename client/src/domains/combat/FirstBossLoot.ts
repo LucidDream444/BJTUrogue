@@ -203,6 +203,37 @@ export class FirstBossLoot {
       }
     }
     chest.hint.setText(this.mobile ? '宝箱已开启 · 靠近后点互动键' : '宝箱已开启 · 靠近武器按 E')
+    // 联机：房主开箱后广播，让访客在本地打开同一宝箱、掉同一批武器。
+    if (this.session.coopRole === 'host') {
+      this.session.bus.emit('chest_opened', {
+        x: chest.image.x,
+        y: chest.image.y,
+        weapons: [...droppedIds],
+      })
+    }
+  }
+  /** 联机访客：按房主广播的位置与武器，在本地打开同一宝箱。 */
+  openChestAt(x: number, y: number, weapons: WeaponId[]): void {
+    const cfg = this.session.cfg.chest
+    let nearest: ChestRuntime | null = null
+    let nearestDist = cfg.interactRadius
+    for (const chest of this.chests) {
+      if (chest.state !== 'closed') continue
+      const d = Phaser.Math.Distance.Between(x, y, chest.image.x, chest.image.y)
+      if (d <= nearestDist) {
+        nearestDist = d
+        nearest = chest
+      }
+    }
+    if (!nearest) return
+    nearest.state = 'dropped'
+    nearest.openedAt = this.session.clock.nowMs
+    nearest.image.setTint(0x87cfff).setAlpha(0.6)
+    weapons.forEach((id, i) => {
+      const offset = cfg.visualSize * (i - (weapons.length - 1) / 2)
+      this.drop(id, nearest!.image.x + offset, nearest!.image.y, true, nearest!)
+    })
+    nearest.hint.setText(this.mobile ? '宝箱已开启 · 靠近后点互动键' : '宝箱已开启 · 靠近武器按 E')
   }
   /** 抽一把不在 `avoid` 里、也不在玩家背包里的武器；抽不中就返回 null。 */
   private pickDistinctWeapon(avoid: Set<WeaponId>): WeaponId | null {

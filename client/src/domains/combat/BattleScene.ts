@@ -15,6 +15,7 @@ import {
   parseRewards,
   type CombatConfig,
   type RewardDef,
+  type WeaponId,
 } from '@/domains/combat/config'
 import { parseLeaderboardConfig } from '@/domains/meta/leaderboard/leaderboardConfig'
 import { submitRunScore } from '@/domains/meta/leaderboard/leaderboardService'
@@ -259,6 +260,10 @@ export class BattleScene extends Phaser.Scene {
   private coopGuestLastHitMs = 0
   /** 访客：房主同步过来的访客血量。 */
   private coopSyncedGuestHp: number | null = null
+  /** 房主：开箱事件订阅（dispose 时退订）。 */
+  private coopUnsubChest: (() => void) | null = null
+  /** 联机提示文字（对方掉线 / 访客阵亡等）。 */
+  private coopNotice: Phaser.GameObjects.Text | null = null
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
   private launchSeed: number | undefined
   private skillLab = false
@@ -650,12 +655,27 @@ export class BattleScene extends Phaser.Scene {
         if (m.type === 'build' && role === 'host') {
           this.session.setGuestBuild(m.weaponId, m.stats)
         }
+        // 访客：房主开箱 → 本地打开同一宝箱、掉同一批武器。
+        if (m.type === 'chest' && role === 'guest') {
+          this.loot.openChestAt(m.x, m.y, m.weapons as WeaponId[])
+        }
+        // 对方掉线提示。
+        if (m.type === 'peer_left') this.showCoopNotice('对方已断开连接')
       },
       () => runtime.onOpen(),
-      () => runtime.onClose(),
+      () => {
+        runtime.onClose()
+        this.showCoopNotice('联机连接已断开')
+      },
     )
     this.remotePlayer = new RemotePlayer(this, role === 'host' ? '访客' : '房主')
     if (role === 'guest') this.remoteEnemies = new RemoteEnemies(this)
+    // 房主：开箱时广播给访客。
+    if (role === 'host') {
+      this.coopUnsubChest = this.session.bus.on('chest_opened', (e) => {
+        this.coopTransport?.send({ type: 'chest', x: e.x, y: e.y, weapons: e.weapons })
+      })
+    }
     this.coopTransport.connect(this.coopRoomCode, role)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.disposeCoop())
   }
@@ -732,6 +752,7 @@ export class BattleScene extends Phaser.Scene {
       if (model.hp !== this.coopSyncedGuestHp) {
         model.hp = Math.max(0, this.coopSyncedGuestHp)
       }
+      if (this.coopSyncedGuestHp <= 0) this.showCoopNotice('你已阵亡，等待房主…')
     }
 
     // 访客：把自己的成长（武器 + 派生数值）同步给房主，1Hz 够（数值不频繁变）。
@@ -754,6 +775,28 @@ export class BattleScene extends Phaser.Scene {
     this.remoteEnemies?.destroy()
     this.remoteEnemies = null
     this.coopLatestEnemies = null
+    this.coopUnsubChest?.()
+    this.coopUnsubChest = null
+    this.coopNotice?.destroy()
+    this.coopNotice = null
+  }
+
+  /** 顶部显示一条联机提示（对方掉线 / 访客阵亡等）。 */
+  private showCoopNotice(text: string): void {
+    if (!this.coopNotice) {
+      this.coopNotice = this.add
+        .text(this.scale.width / 2, 120, text, {
+          fontFamily: 'Microsoft YaHei',
+          fontSize: '22px',
+          color: '#ffd58a',
+          stroke: '#13182d',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5)
+        .setDepth(9000)
+    } else {
+      this.coopNotice.setText(text).setVisible(true)
+    }
   }
   preload(): void {
     showLoading()
