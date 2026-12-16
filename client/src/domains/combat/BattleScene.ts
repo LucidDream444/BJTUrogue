@@ -251,6 +251,10 @@ export class BattleScene extends Phaser.Scene {
   private coopLastBuildSendMs = 0
   /** 联机：对方当前所在的房间 id。谁进新房，另一方跟着传送过去（对等）。 */
   private coopPeerRoomId: string | null = null
+  /** 联机：对方当前楼层。谁换层，另一方跟着换层（对等）。 */
+  private coopPeerLayer: number | null = null
+  /** 联机：对方角色 id（显示角色名）。 */
+  private coopPeerCharacterId: string | null = null
   /** 房主：记录访客的血量（访客本地扣血后上报）。 */
   private coopGuestHp = 0
   private coopGuestMaxHp = 0
@@ -665,6 +669,11 @@ export class BattleScene extends Phaser.Scene {
         // 房主：接收访客成长，替换访客远程武器的占位 build。
         if (m.type === 'build' && role === 'host') {
           this.session.setGuestBuild(m.weaponId, m.stats)
+          if (m.characterId) this.setPeerCharacter(m.characterId)
+        }
+        // 访客：房主配置里带角色 id，用于显示房主角色名。
+        if (m.type === 'config' && role === 'guest' && m.characterId) {
+          this.setPeerCharacter(m.characterId)
         }
         // 访客：房主开箱 → 本地打开同一宝箱、掉同一批武器。
         if (m.type === 'chest' && role === 'guest') {
@@ -717,9 +726,13 @@ export class BattleScene extends Phaser.Scene {
       hp: p.model.hp,
       maxHp: p.model.maxHp,
       firing: this.session.weapons.firing,
+      layer: this.layer,
     })
     if (remote && this.remotePlayer) this.remotePlayer.update(remote.x, remote.y)
     else if (this.remotePlayer) this.remotePlayer.hide()
+
+    // 联机：对方换层了，跟着换层（对等，双方都能带对方）。
+    this.syncCoopFloor(remote)
 
     // 房主：救援/复活状态机（每帧）。
     this.updateCoopRevive(delta, remote)
@@ -782,6 +795,7 @@ export class BattleScene extends Phaser.Scene {
         type: 'build',
         weaponId: this.session.weapon.id,
         stats: this.session.stats,
+        characterId: this.launchCharacterId,
       })
     }
   }
@@ -828,6 +842,25 @@ export class BattleScene extends Phaser.Scene {
     }
     // guest：自己的存活（同步血量）+ 房主存活（广播）。
     return this.session.player.model.alive || !this.coopHostDead
+  }
+
+  /** 联机：对方换层了，跟着换层（对等）。首次收到只记录、不跟随。 */
+  private syncCoopFloor(remote: { x: number; y: number; layer?: number } | null): void {
+    if (!remote || remote.layer === undefined || this.coopRole === null) return
+    const prev = this.coopPeerLayer
+    this.coopPeerLayer = remote.layer
+    if (prev === null) return
+    if (remote.layer !== prev && remote.layer !== this.layer) {
+      this.goToFloor(remote.layer)
+    }
+  }
+
+  /** 记录对方角色并更新 RemotePlayer 显示名（按角色换皮的名字部分）。 */
+  private setPeerCharacter(characterId: string): void {
+    if (this.coopPeerCharacterId === characterId) return
+    this.coopPeerCharacterId = characterId
+    const name = characterById(characterId)?.name ?? (this.coopRole === 'host' ? '访客' : '房主')
+    this.remotePlayer?.setName(name)
   }
 
   /** 房主：救援/复活状态机（每帧跑）。一方死、另一方站尸体旁 10s 复活，离开归 0。 */

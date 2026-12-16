@@ -32,6 +32,12 @@ export class RemotePlayer {
     this.hide()
   }
 
+  /** 更新对方显示的名字（收到对方角色 id 后）。 */
+  setName(name: string): void {
+    if (this.disposed) return
+    this.label.setText(name)
+  }
+
   /** 把对方立绘摆到同步位置。 */
   update(x: number, y: number): void {
     if (this.disposed) return

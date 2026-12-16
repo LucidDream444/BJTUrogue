@@ -276,7 +276,12 @@ export class CoopLobbyScene extends Phaser.Scene {
         // 房主把本局配置推给访客，让双方进同一个世界。
         const difficulty = this.lobbyData.difficulty ?? 'normal'
         const seed = this.lobbyData.seed ?? (Math.floor(Math.random() * 0x7fffffff) >>> 0)
-        this.transport?.send({ type: 'config', seed, difficulty })
+        this.transport?.send({
+          type: 'config',
+          seed,
+          difficulty,
+          characterId: this.lobbyData.characterId,
+        })
       }
       this.redraw()
     }

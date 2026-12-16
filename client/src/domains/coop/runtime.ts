@@ -18,6 +18,7 @@ export interface CoopPose {
   facingRad: number
   hp?: number
   maxHp?: number
+  layer?: number
 }
 
 /** 自己这一帧要同步出去的状态。 */
@@ -29,6 +30,8 @@ export interface CoopOwnState {
   maxHp: number
   /** 是否正在开火（访客发给房主，房主据此驱动访客的远程武器）。 */
   firing?: boolean
+  /** 当前楼层（换层同步用）。 */
+  layer?: number
 }
 
 export class CoopRuntime {
@@ -62,9 +65,9 @@ export class CoopRuntime {
   onMessage(m: CoopMessage): void {
     this.link.onMessage(m)
     if (m.type === 'snapshot') {
-      this._remote = { x: m.x, y: m.y, facingRad: m.facingRad, hp: m.hp, maxHp: m.maxHp }
+      this._remote = { x: m.x, y: m.y, facingRad: m.facingRad, hp: m.hp, maxHp: m.maxHp, layer: m.layer }
     } else if (m.type === 'input') {
-      this._remote = { x: m.x, y: m.y, facingRad: m.facingRad }
+      this._remote = { x: m.x, y: m.y, facingRad: m.facingRad, layer: m.layer }
     } else if (m.type === 'peer_left' || m.type === 'error') {
       // 对方掉线 / 链路关闭：清掉对方的旧位置，不再渲染幽灵。
       this._remote = null
@@ -89,6 +92,7 @@ export class CoopRuntime {
           facingRad: own.facingRad,
           hp: own.hp,
           maxHp: own.maxHp,
+          layer: own.layer,
         })
       } else {
         this.send({
@@ -100,6 +104,7 @@ export class CoopRuntime {
           firing: own.firing === true,
           hp: own.hp,
           maxHp: own.maxHp,
+          layer: own.layer,
         })
       }
     }

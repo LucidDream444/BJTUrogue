@@ -43,6 +43,8 @@ export interface GuestInput {
   /** 访客当前血量（访客本地扣血后上报，房主据此判定死亡/救援）。 */
   hp?: number
   maxHp?: number
+  /** 访客当前楼层（换层同步用）。 */
+  layer?: number
 }
 
 /** 一只敌人的权威快照。字段只增不减（向后兼容）。 */
@@ -90,6 +92,8 @@ export interface GuestBuild {
   type: 'build'
   weaponId: string
   stats: BuildStats
+  /** 访客角色 id（房主据此显示访客角色名/换皮）。 */
+  characterId?: string
 }
 
 /** 房主开宝箱后广播，访客据此在本地把同一个宝箱打开、掉出同一批武器。 */
@@ -125,6 +129,8 @@ export interface HostSnapshot {
   facingRad: number
   hp: number
   maxHp: number
+  /** 房主当前楼层（换层同步用）。 */
+  layer?: number
 }
 
 /**
@@ -135,6 +141,8 @@ export interface HostConfig {
   type: 'config'
   seed: number
   difficulty: 'easy' | 'normal' | 'hard'
+  /** 房主角色 id（访客据此显示房主角色名/换皮）。 */
+  characterId?: string
 }
 
 /** 业务消息（房主↔访客，服务端透传）。 */
@@ -203,6 +211,7 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
       firing: m.firing === true,
       hp: typeof m.hp === 'number' && Number.isFinite(m.hp) ? m.hp : undefined,
       maxHp: typeof m.maxHp === 'number' && Number.isFinite(m.maxHp) ? m.maxHp : undefined,
+      layer: typeof m.layer === 'number' && Number.isFinite(m.layer) ? m.layer : undefined,
     }
   }
   if (type === 'config') {
@@ -210,7 +219,12 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     const difficulty = m.difficulty
     if (typeof seed !== 'number' || !Number.isSafeInteger(seed)) return null
     if (difficulty !== 'easy' && difficulty !== 'normal' && difficulty !== 'hard') return null
-    return { type: 'config', seed, difficulty }
+    return {
+      type: 'config',
+      seed,
+      difficulty,
+      characterId: typeof m.characterId === 'string' ? m.characterId : undefined,
+    }
   }
   if (type === 'enemies') {
     const enemies = m.enemies
@@ -276,7 +290,12 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
       if (typeof v !== 'number' || !Number.isFinite(v)) return null
       out[f] = v
     }
-    return { type: 'build', weaponId, stats: out }
+    return {
+      type: 'build',
+      weaponId,
+      stats: out,
+      characterId: typeof m.characterId === 'string' ? m.characterId : undefined,
+    }
   }
   if (type === 'chest') {
     const x = m.x
@@ -321,6 +340,7 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     facingRad: facingRad as number,
     hp: hp as number,
     maxHp: maxHp as number,
+    layer: typeof m.layer === 'number' && Number.isFinite(m.layer) ? m.layer : undefined,
   }
 }
 
