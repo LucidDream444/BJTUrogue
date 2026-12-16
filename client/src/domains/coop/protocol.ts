@@ -40,6 +40,9 @@ export interface GuestInput {
   facingRad: number
   /** 是否正在开火（房主据此驱动访客的武器）。缺省 false 兼容旧客户端。 */
   firing?: boolean
+  /** 访客当前血量（访客本地扣血后上报，房主据此判定死亡/救援）。 */
+  hp?: number
+  maxHp?: number
 }
 
 /** 一只敌人的权威快照。字段只增不减（向后兼容）。 */
@@ -191,6 +194,8 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
       y: y as number,
       facingRad: facingRad as number,
       firing: m.firing === true,
+      hp: typeof m.hp === 'number' && Number.isFinite(m.hp) ? m.hp : undefined,
+      maxHp: typeof m.maxHp === 'number' && Number.isFinite(m.maxHp) ? m.maxHp : undefined,
     }
   }
   if (type === 'config') {

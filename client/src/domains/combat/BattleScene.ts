@@ -23,8 +23,7 @@ import { CombatSession } from '@/domains/combat/CombatSession'
 import { CoopTransport, type WebSocketLike } from '@/domains/coop/transport'
 import { CoopRuntime } from '@/domains/coop/runtime'
 import { RemotePlayer } from '@/domains/coop/RemotePlayer'
-import { RemoteEnemies } from '@/domains/coop/RemoteEnemies'
-import type { CoopMessage, EnemySnap } from '@/domains/coop/protocol'
+import type { CoopMessage } from '@/domains/coop/protocol'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
 import { StatusHud } from '@/domains/combat/StatusHud'
@@ -248,18 +247,13 @@ export class BattleScene extends Phaser.Scene {
   private coopTransport: CoopTransport | null = null
   private coopRuntime: CoopRuntime | null = null
   private remotePlayer: RemotePlayer | null = null
-  private remoteEnemies: RemoteEnemies | null = null
-  private coopLatestEnemies: EnemySnap[] | null = null
   private coopLastEnemySendMs = 0
   private coopLastBuildSendMs = 0
   /** 访客：房主当前所在的房间 id，用来在房主进新房时把访客传送过去一起打。 */
   private coopHostRoomId: string | null = null
-  /** 房主：记录访客的血量（房主权威结算访客受到的伤害）。 */
+  /** 房主：记录访客的血量（访客本地扣血后上报）。 */
   private coopGuestHp = 0
   private coopGuestMaxHp = 0
-  private coopGuestLastHitMs = 0
-  /** 访客：房主同步过来的访客血量。 */
-  private coopSyncedGuestHp: number | null = null
   /** 房主：开箱事件订阅（dispose 时退订）。 */
   private coopUnsubChest: (() => void) | null = null
   /** 双方：拾取武器事件订阅。 */
@@ -652,14 +646,19 @@ export class BattleScene extends Phaser.Scene {
       (m: CoopMessage) => {
         runtime.onMessage(m)
         if (m.type === 'enemies') {
-          this.coopLatestEnemies = m.enemies
-          if (m.guestHp !== undefined) this.coopSyncedGuestHp = m.guestHp
           this.coopHostDead = m.hostDead === true
           if (m.reviveMs !== undefined) this.coopReviveMs = m.reviveMs
+          // 访客被房主复活（本地已死、房主说血量回正）。
+          if (role === 'guest' && m.guestHp !== undefined && m.guestHp > 0 && !this.session.player.model.alive) {
+            this.session.player.model.hp = m.guestHp
+            this.session.player.model.alive = true
+          }
         }
-        // 房主：把访客输入（位置/朝向/开火）喂给远程射手，驱动访客的武器。
+        // 房主：把访客输入（位置/朝向/开火/血量）喂给远程射手，驱动访客的武器。
         if (m.type === 'input' && role === 'host') {
           this.session.setGuestInput(m.x, m.y, m.facingRad, m.firing === true)
+          if (m.hp !== undefined) this.coopGuestHp = Math.max(0, m.hp)
+          if (m.maxHp !== undefined) this.coopGuestMaxHp = m.maxHp
         }
         // 房主：接收访客成长，替换访客远程武器的占位 build。
         if (m.type === 'build' && role === 'host') {
@@ -683,7 +682,6 @@ export class BattleScene extends Phaser.Scene {
       },
     )
     this.remotePlayer = new RemotePlayer(this, role === 'host' ? '访客' : '房主')
-    if (role === 'guest') this.remoteEnemies = new RemoteEnemies(this)
     // 房主：开箱时广播给访客。
     if (role === 'host') {
       this.coopUnsubChest = this.session.bus.on('chest_opened', (e) => {
@@ -717,39 +715,22 @@ export class BattleScene extends Phaser.Scene {
     // 房主：救援/复活状态机（每帧）。
     this.updateCoopRevive(delta, remote)
 
-    // 房主：广播敌人权威状态（联机打怪的「同一批怪」）。10Hz 够用，省带宽。
+    // 房主：广播死亡/救援状态（访客血量已是访客本地扣血后上报，这里只透传）。
     if (this.coopRole === 'host' && rt.ready && now - this.coopLastEnemySendMs >= 100) {
       this.coopLastEnemySendMs = now
-      // 房主权威结算访客受到的伤害：敌人碰到访客位置就扣血（首期简化：固定伤害 +
-      // 500ms 无敌帧，替换掉「访客完全无敌」）。
       if (this.coopGuestMaxHp <= 0) {
         this.coopGuestMaxHp = this.session.bundle.balance.baseline.player.maxHp
         this.coopGuestHp = this.coopGuestMaxHp
       }
-      const guestPos = rt.remote
-      if (guestPos && now - this.coopGuestLastHitMs >= 500) {
-        for (const e of this.session.enemies.enemySnapshots()) {
-          if (Math.hypot(e.x - guestPos.x, e.y - guestPos.y) < 30) {
-            this.coopGuestLastHitMs = now
-            this.coopGuestHp = Math.max(0, this.coopGuestHp - 10)
-            break
-          }
-        }
-      }
       this.coopTransport?.send({
         type: 'enemies',
         seq: rt.link.nextSeq(),
-        enemies: this.session.enemies.enemySnapshots(),
+        enemies: [],
         guestHp: this.coopGuestHp,
         guestMaxHp: this.coopGuestMaxHp,
         hostDead: !this.session.player.model.alive,
         reviveMs: this.coopReviveMs,
       })
-    }
-
-    // 访客：把房主的最新敌人快照画成幽灵（访客不本地模拟敌人）。
-    if (this.coopRole === 'guest' && this.remoteEnemies && this.coopLatestEnemies) {
-      this.remoteEnemies.apply(this.coopLatestEnemies)
     }
 
     // 访客：房主进新房时，把访客传送到同一房间，保证一起打怪（否则封门会把
@@ -769,13 +750,9 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // 访客：把房主同步的血量应用到本地玩家（HUD 显示真实血量，可被打死）。
-    if (this.coopRole === 'guest' && this.coopSyncedGuestHp !== null) {
-      const model = this.session.player.model
-      if (model.hp !== this.coopSyncedGuestHp) {
-        model.hp = Math.max(0, this.coopSyncedGuestHp)
-      }
-      const guestDead = this.coopSyncedGuestHp <= 0
+    // 访客：本地血量/死亡（本地模拟），显示救援提示。
+    if (this.coopRole === 'guest') {
+      const guestDead = !this.session.player.model.alive
       const secs = Math.ceil(this.coopReviveMs / 1000)
       if (guestDead) {
         this.showCoopNotice(
@@ -807,9 +784,6 @@ export class BattleScene extends Phaser.Scene {
     this.coopRuntime = null
     this.remotePlayer?.destroy()
     this.remotePlayer = null
-    this.remoteEnemies?.destroy()
-    this.remoteEnemies = null
-    this.coopLatestEnemies = null
     this.coopUnsubChest?.()
     this.coopUnsubChest = null
     this.coopUnsubWeapon?.()
@@ -2195,9 +2169,8 @@ export class BattleScene extends Phaser.Scene {
    * 后者是按旧的大竞技场调的，撒在一间教室里等于怪全糊在玩家脸上。
    */
   private spawnRoomEnemies(unit: DungeonRoom): void {
-    // 联机访客不本地刷怪：敌人/首领都由房主权威广播，访客用 RemoteEnemies 渲染。
-    // （访客仍是「薄渲染」的中间态 —— 世界几何、移动、开火在本地，敌人状态在房主侧。）
-    if (this.coopRole === 'guest') return
+    // 联机双方都跑完整本地模拟（同种子）：访客也能看到真怪物、AI 与弹幕。
+    // 房主只权威同步血量/死亡/掉落（见 tickCoop）。
     this.session.beginTalentRoom(unit.room.id,unit.room.kind==='boss')
     if (this.mode === 'bossrush') {
       // BOSSRUSH 一层 1—3 位首领（简单 1 / 普通 2 / 困难 3），外加首领房小怪：

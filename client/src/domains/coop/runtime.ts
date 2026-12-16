@@ -98,6 +98,8 @@ export class CoopRuntime {
           y: own.y,
           facingRad: own.facingRad,
           firing: own.firing === true,
+          hp: own.hp,
+          maxHp: own.maxHp,
         })
       }
     }
