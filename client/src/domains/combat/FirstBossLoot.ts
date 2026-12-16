@@ -111,6 +111,12 @@ export class FirstBossLoot {
         .setDepth(4000)
       this.chests.push({ image, hint, state: 'closed', openedAt: 0 })
     }
+    // 联机：房主刷出宝箱后广播，让访客在同一位置补宝箱（若访客本地还没刷出来）。
+    if (this.session.coopRole === 'host') {
+      this.session.bus.emit('chest_spawned', {
+        points: points.map((p) => ({ x: p.x, y: p.y })),
+      })
+    }
     return true
   }
   private drop(

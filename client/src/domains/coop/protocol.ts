@@ -107,6 +107,12 @@ export interface WeaponPickedMsg {
   y: number
 }
 
+/** 房主刷出宝箱后广播，对端在相同位置补宝箱（若还没有）。 */
+export interface ChestSpawnMsg {
+  type: 'chest_spawn'
+  points: { x: number; y: number }[]
+}
+
 /**
  * 房主权威快照：房主这一帧的玩家状态。首期只同步**位置/朝向/血量**，
  * 敌人与奖励的同步在后续里程碑加字段（协议向后兼容：加字段不改 `type`）。
@@ -140,13 +146,14 @@ export type PeerMessage =
   | GuestBuild
   | ChestOpenedMsg
   | WeaponPickedMsg
+  | ChestSpawnMsg
 
 export type CoopMessage = ServerSignal | PeerMessage
 
 /** 服务端信号（非转发）的 `type` 集合。 */
 const SIGNAL_TYPES = new Set(['peer_joined', 'peer_left', 'error'])
 /** 业务消息的 `type` 集合。 */
-const PEER_TYPES = new Set(['input', 'snapshot', 'config', 'enemies', 'build', 'chest', 'weapon_picked'])
+const PEER_TYPES = new Set(['input', 'snapshot', 'config', 'enemies', 'build', 'chest', 'weapon_picked', 'chest_spawn'])
 
 /** 是不是服务端信号（而非业务转发消息）。 */
 export function isServerSignal(m: CoopMessage): m is ServerSignal {
@@ -284,6 +291,17 @@ function parsePeer(type: string, m: Record<string, unknown>): PeerMessage | null
     const y = m.y
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null
     return { type: 'weapon_picked', x: x as number, y: y as number }
+  }
+  if (type === 'chest_spawn') {
+    const points = m.points
+    if (!Array.isArray(points)) return null
+    const out: { x: number; y: number }[] = []
+    for (const p of points) {
+      const r = p as Record<string, unknown>
+      if (!Number.isFinite(r.x) || !Number.isFinite(r.y)) return null
+      out.push({ x: r.x as number, y: r.y as number })
+    }
+    return { type: 'chest_spawn', points: out }
   }
   // snapshot
   const { x, y, facingRad, hp, maxHp } = m

@@ -249,13 +249,15 @@ export class BattleScene extends Phaser.Scene {
   private remotePlayer: RemotePlayer | null = null
   private coopLastEnemySendMs = 0
   private coopLastBuildSendMs = 0
-  /** 访客：房主当前所在的房间 id，用来在房主进新房时把访客传送过去一起打。 */
-  private coopHostRoomId: string | null = null
+  /** 联机：对方当前所在的房间 id。谁进新房，另一方跟着传送过去（对等）。 */
+  private coopPeerRoomId: string | null = null
   /** 房主：记录访客的血量（访客本地扣血后上报）。 */
   private coopGuestHp = 0
   private coopGuestMaxHp = 0
   /** 房主：开箱事件订阅（dispose 时退订）。 */
   private coopUnsubChest: (() => void) | null = null
+  /** 房主：刷宝箱事件订阅。 */
+  private coopUnsubChestSpawn: (() => void) | null = null
   /** 双方：拾取武器事件订阅。 */
   private coopUnsubWeapon: (() => void) | null = null
   /** 房主：救援进度（毫秒），站尸体旁累积到 10000 复活，离开归 0。 */
@@ -672,6 +674,10 @@ export class BattleScene extends Phaser.Scene {
         if (m.type === 'weapon_picked') {
           this.loot.removeWeaponAt(m.x, m.y)
         }
+        // 访客：房主刷出宝箱 → 本地同位置补宝箱（若还没有）。
+        if (m.type === 'chest_spawn' && role === 'guest') {
+          this.loot.spawnMany(m.points)
+        }
         // 对方掉线提示。
         if (m.type === 'peer_left') this.showCoopNotice('对方已断开连接')
       },
@@ -686,6 +692,9 @@ export class BattleScene extends Phaser.Scene {
     if (role === 'host') {
       this.coopUnsubChest = this.session.bus.on('chest_opened', (e) => {
         this.coopTransport?.send({ type: 'chest', x: e.x, y: e.y, weapons: e.weapons })
+      })
+      this.coopUnsubChestSpawn = this.session.bus.on('chest_spawned', (e) => {
+        this.coopTransport?.send({ type: 'chest_spawn', points: e.points })
       })
     }
     // 双方：拾取武器时广播给对端。
@@ -733,20 +742,19 @@ export class BattleScene extends Phaser.Scene {
       })
     }
 
-    // 访客：房主进新房时，把访客传送到同一房间，保证一起打怪（否则封门会把
-    // 不在房里的访客锁在门外）。
-    if (this.coopRole === 'guest' && remote) {
-      const hostRoom = roomAt(this.dungeon.rooms, remote.x, remote.y)
-      if (hostRoom && hostRoom.room.id !== this.coopHostRoomId) {
-        this.coopHostRoomId = hostRoom.room.id
+    // 联机：谁进新房，另一方跟着传送到同一房间（对等，不再只有房主生效）。
+    if (remote && this.coopRole) {
+      const peerRoom = roomAt(this.dungeon.rooms, remote.x, remote.y)
+      if (peerRoom && peerRoom.room.id !== this.coopPeerRoomId) {
+        this.coopPeerRoomId = peerRoom.room.id
         const spot = this.session.terrain.safeSpawn(
           remote.x + 48,
           remote.y,
           this.session.player.model.stats.radius,
         )
         this.session.player.body.reset(spot.x, spot.y)
-      } else if (!hostRoom) {
-        this.coopHostRoomId = null
+      } else if (!peerRoom) {
+        this.coopPeerRoomId = null
       }
     }
 
@@ -786,6 +794,8 @@ export class BattleScene extends Phaser.Scene {
     this.remotePlayer = null
     this.coopUnsubChest?.()
     this.coopUnsubChest = null
+    this.coopUnsubChestSpawn?.()
+    this.coopUnsubChestSpawn = null
     this.coopUnsubWeapon?.()
     this.coopUnsubWeapon = null
     this.coopNotice?.destroy()
