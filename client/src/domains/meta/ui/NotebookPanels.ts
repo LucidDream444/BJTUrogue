@@ -299,6 +299,7 @@ export function buildNotebookRunSetup(
   onStart: () => void,
   onUpgrade: () => void,
   seed: RunSetupSeedControl,
+  onCoop: () => void = () => {},
 ): NotebookRunSetupParts {
   ui.label(92, 300, '选择今天的冒险伙伴', 23, A.paper, undefined, true)
 
@@ -334,7 +335,8 @@ export function buildNotebookRunSetup(
   })
   ui.label(486, 739, `出战 / ${characterById(profile.selected.characterId)?.name ?? '—'}`, 28, A.paper, undefined, true)
   ui.label(486, 781, `难度 / ${DIFFICULTY_LABELS[profile.selected.difficulty]}     ·     选择会自动保存`, 20, A.muted)
-  ui.button(1260, 770, 380, 75, '开始闯关', onStart, true)
+  ui.button(1260, 745, 380, 52, '开始闯关', onStart, true)
+  ui.button(1260, 806, 380, 46, '联机 · 2 人合作', onCoop)
   ui.button(865, 738, 240, 48, '查看角色升级', onUpgrade)
 
   // 本局种子：**开局之前**就能看到、能指定。放在开始按钮左侧那一行空白里，
@@ -371,6 +373,7 @@ export function buildNotebookModePick(
   onCampaign: () => void,
   onBossRush: () => void,
   onCancel: () => void,
+  onCoop: () => void = () => {},
 ): void {
   ui.label(115, 220, 'CHOOSE YOUR ROUTE', A.size.micro, A.muted)
   ui.image(ARCHIVE_ART.grimoire, 420, 450, 215, 265)
@@ -381,7 +384,7 @@ export function buildNotebookModePick(
   ui.label(
     814,
     365,
-    '剧情模式：三层校园闯关，适合熟悉流程。\nBOSSRUSH：八层首领连战，难度集中在首领。\n角色、难度和本局种子与当前选择共用。',
+    '剧情模式：三层校园闯关，适合熟悉流程。\nBOSSRUSH：八层首领连战，难度集中在首领。\n联机：房主建房、访客凭码加入，2 人合作。',
     A.size.body,
     A.muted,
     565,
@@ -389,7 +392,8 @@ export function buildNotebookModePick(
   ui.rule(814, 474, 580)
   ui.button(957, 648, 280, 68, '剧情模式 · 三层闯关', onCampaign, true)
   ui.button(1271, 648, 230, 52, 'BOSSRUSH · 八层连战', onBossRush)
-  ui.button(1271, 704, 230, 30, '返回出发准备', onCancel)
+  ui.button(1271, 704, 230, 30, '联机 · 2 人合作', onCoop)
+  ui.button(957, 704, 280, 30, '返回出发准备', onCancel)
 }
 
 export function buildNotebookQuit(

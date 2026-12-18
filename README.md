@@ -15,9 +15,10 @@
 | Windows | [Releases 下载](https://github.com/LucidDream444/BJTUrogue/releases/latest) | Windows 10 / 11 64 位，解压后运行 `BJTUrogue.exe`，键鼠操作 |
 | Android | [Releases 下载](https://github.com/LucidDream444/BJTUrogue/releases/latest) | Android 7.0 及以上，安装 APK，横屏触控游玩 |
 
-- 下载页（与 8090 内容相同）：[8080](http://82.157.132.139:8080/) / [8090](http://82.157.132.139:8090/)
-- 最新版本与更新说明：[GitHub Releases](https://github.com/LucidDream444/BJTUrogue/releases/latest)
-- 当前发布版本：[`v0.2.1`](https://github.com/LucidDream444/BJTUrogue/releases/tag/v0.2.1)
+- 网页版测试：[8080](http://82.157.132.139:8080/) / [HTTPS](https://www.xyxy123.cn/rogue/)
+- 下载页：[8090](http://82.157.132.139:8090/)
+- 最新版本与更新说明：[GitHub Releases](https://github.com/LucidDream444/BJTUrogue/releases)
+- 当前发布版本：[`v0.2.2`](https://github.com/LucidDream444/BJTUrogue/releases/tag/v0.2.2)
 - 客户端覆盖安装可保留本地进度；卸载或清除应用数据前请先导出备份。
 
 ### 进度与账号
@@ -95,6 +96,7 @@ cd client && npm run dev
 | [docs/需求分析与产品设计.md](docs/需求分析与产品设计.md) | 需求基线：P0/P1/P2 需求、R01—R10 风险、UC01—UC11 用例 |
 | [docs/人员分工方案.md](docs/人员分工方案.md) | 五个设计域的划分、域间契约（C1/C2/C3）、三条技术红线 |
 | [docs/技术选型.md](docs/技术选型.md) | 技术栈、客户端架构、配置数据管线、浏览器与移动端适配 |
+| [docs/手机端真机调试.md](docs/手机端真机调试.md) | 真机验证流程：USB 共享网络、Vite 热更新、浏览器版原生面板入口 |
 | [docs/Phaser3性能与引擎事实.md](docs/Phaser3性能与引擎事实.md) | Phaser 3.90 引擎事实与性能约定 |
 | [docs/敌人设计.md](docs/敌人设计.md) | D3：分裂怪与肉盾怪完整规格（数值表、Actor 基类、伤害账本、测试场） |
 | [AGENTS.md](AGENTS.md) | 面向所有 AI 助手的项目约定 |

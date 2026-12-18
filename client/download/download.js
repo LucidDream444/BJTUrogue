@@ -37,7 +37,7 @@ fetch('./api/release/client/', { cache: 'no-store' }).then(response => { if (!re
     const link = document.getElementById(platform)
     link.href = release.asset_url; link.removeAttribute('aria-disabled')
     document.getElementById('version').textContent = '当前版本 v' + release.latest_client_version
-    document.getElementById('notes').href = release.release_url
+    document.getElementById('notes').href = release.release_url.replace(/\/$/, '')
   }
 }).catch(error => { document.getElementById('version').textContent = '下载信息暂不可用'; message.textContent = `${error.message}。可通过 GitHub 更新说明页重试。` })
 // Retire only this game's asset caches; keep profiles and unrelated site data.

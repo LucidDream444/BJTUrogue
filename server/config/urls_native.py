@@ -6,6 +6,7 @@ from .urls import urlpatterns as api_urls
 
 
 def download_home(request):
+    """8080 根路径：网页版测试构建；下载页由 8090 的独立静态服务提供。"""
     index = settings.WHITENOISE_ROOT / 'index.html'
     if not index.is_file():
         return JsonResponse({'status': 'preparing', 'detail': '客户端发布准备中，原有数据保持不变'})

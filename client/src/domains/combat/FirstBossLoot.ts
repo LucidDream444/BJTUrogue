@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { isMobileLike } from '@/core/mobileShell'
 import { WEAPON_ART } from '@/core/assetManifest'
+import { coopChestWeaponCount } from '@/core/config'
 import type { WeaponId } from './config'
 import { textureKeyFor } from '@/core/assets'
 import type { CombatSession } from './CombatSession'
@@ -110,6 +111,12 @@ export class FirstBossLoot {
         .setDepth(4000)
       this.chests.push({ image, hint, state: 'closed', openedAt: 0 })
     }
+    // 联机：房主刷出宝箱后广播，让访客在同一位置补宝箱（若访客本地还没刷出来）。
+    if (this.session.coopRole === 'host') {
+      this.session.bus.emit('chest_spawned', {
+        points: points.map((p) => ({ x: p.x, y: p.y })),
+      })
+    }
     return true
   }
   private drop(
@@ -184,18 +191,65 @@ export class FirstBossLoot {
     chest.state = 'dropped'
     chest.openedAt = this.session.clock.nowMs
     chest.image.setTint(0x87cfff).setAlpha(0.6)
-    const item = this.drop(
-      this.session.chooseRandomWeaponId() ?? 'pulse',
-      chest.image.x + cfg.visualSize,
-      chest.image.y,
-      true,
-      chest,
-    )
+    // 联机：宝箱房武器数量按人数缩放（单人 1 把，2 人每人 1 把）。放在同一条
+    // 水平线上错开，互不遮挡；每把都是「这一箱」的货，拾取后把箱子标成已完成。
+    const count = coopChestWeaponCount(this.session.bundle, this.session.coopPlayerCount)
+    const droppedIds = new Set<WeaponId>()
+    for (let i = 0; i < count; i++) {
+      const id = this.pickDistinctWeapon(droppedIds)
+      if (id === null) break
+      droppedIds.add(id)
+      const offset = cfg.visualSize * (i - (count - 1) / 2)
+      const item = this.drop(id, chest.image.x + offset, chest.image.y, true, chest)
+      if (i === 0) {
+        item.label.setText(
+          this.session.cfg.weapons.find((w) => w.id === id)!.name +
+            (this.mobile ? ' · 靠近自动拾取 / 互动键' : ' · 靠近自动拾取 / E'),
+        )
+      }
+    }
     chest.hint.setText(this.mobile ? '宝箱已开启 · 靠近后点互动键' : '宝箱已开启 · 靠近武器按 E')
-    item.label.setText(
-      this.session.cfg.weapons.find((w) => w.id === item.id)!.name +
-        (this.mobile ? ' · 靠近自动拾取 / 互动键' : ' · 靠近自动拾取 / E'),
-    )
+    // 联机：房主开箱后广播，让访客在本地打开同一宝箱、掉同一批武器。
+    if (this.session.coopRole === 'host') {
+      this.session.bus.emit('chest_opened', {
+        x: chest.image.x,
+        y: chest.image.y,
+        weapons: [...droppedIds],
+      })
+    }
+  }
+  /** 联机访客：按房主广播的位置与武器，在本地打开同一宝箱。 */
+  openChestAt(x: number, y: number, weapons: WeaponId[]): void {
+    const cfg = this.session.cfg.chest
+    let nearest: ChestRuntime | null = null
+    let nearestDist = cfg.interactRadius
+    for (const chest of this.chests) {
+      if (chest.state !== 'closed') continue
+      const d = Phaser.Math.Distance.Between(x, y, chest.image.x, chest.image.y)
+      if (d <= nearestDist) {
+        nearestDist = d
+        nearest = chest
+      }
+    }
+    if (!nearest) return
+    nearest.state = 'dropped'
+    nearest.openedAt = this.session.clock.nowMs
+    nearest.image.setTint(0x87cfff).setAlpha(0.6)
+    weapons.forEach((id, i) => {
+      const offset = cfg.visualSize * (i - (weapons.length - 1) / 2)
+      this.drop(id, nearest!.image.x + offset, nearest!.image.y, true, nearest!)
+    })
+    nearest.hint.setText(this.mobile ? '宝箱已开启 · 靠近后点互动键' : '宝箱已开启 · 靠近武器按 E')
+  }
+  /** 抽一把不在 `avoid` 里、也不在玩家背包里的武器；抽不中就返回 null。 */
+  private pickDistinctWeapon(avoid: Set<WeaponId>): WeaponId | null {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const id = this.session.chooseRandomWeaponId()
+      if (id === null) return null
+      if (!avoid.has(id)) return id
+    }
+    // 8 次都撞车（池子极小才会）：退回任意一把，宁可重复也不空箱。
+    return this.session.chooseRandomWeaponId()
   }
   private pickup(item: GroundWeapon): void {
     if (this.session.inventory.includes(item.id)) {
@@ -218,6 +272,8 @@ export class FirstBossLoot {
   private collect(item: GroundWeapon): void {
     const index = this.ground.indexOf(item)
     if (index < 0) return
+    const x = item.image.x
+    const y = item.image.y
     this.ground.splice(index, 1)
     item.image.destroy()
     item.label.destroy()
@@ -226,6 +282,28 @@ export class FirstBossLoot {
       item.chest.hint.setText(this.mobile ? '已拾取武器 · 点换武器键切换' : '已拾取武器 · 1 / 2 或 Q 切换')
     }
     if (this.choice === item) this.choice = null
+    // 联机：广播拾取，让对端也从地面移除同一把武器。
+    if (this.session.coopRole) {
+      this.session.bus.emit('weapon_picked_up', { x, y })
+    }
+  }
+  /** 联机对端：把 (x,y) 附近的地面武器移除（同步拾取）。 */
+  removeWeaponAt(x: number, y: number): void {
+    let closest: GroundWeapon | null = null
+    let closestDist = 32
+    for (const item of this.ground) {
+      const d = Phaser.Math.Distance.Between(x, y, item.image.x, item.image.y)
+      if (d <= closestDist) {
+        closestDist = d
+        closest = item
+      }
+    }
+    if (!closest) return
+    const index = this.ground.indexOf(closest)
+    this.ground.splice(index, 1)
+    closest.image.destroy()
+    closest.label.destroy()
+    if (this.choice === closest) this.choice = null
   }
   chooseReplacement(slot: number): boolean {
     const item = this.choice

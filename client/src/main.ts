@@ -3,6 +3,7 @@ import Phaser from 'phaser'
 installMobileShell()
 import { MainMenuScene } from '@/GameScenes'
 import { BattleScene } from '@/domains/combat/BattleScene'
+import { CoopLobbyScene } from '@/domains/coop/CoopLobbyScene'
 import { MainMenuScene as MetaMenuScene } from '@/domains/meta/scenes/MainMenuScene'
 import { installMobileCanvasScale, installMobileShell, mobileRenderSize } from '@/core/mobileShell'
 
@@ -72,7 +73,7 @@ const game = new Phaser.Game({
   // `MainMenuScene` 是 D1 的标题画面（key `main-menu`），`MetaMenuScene` 是 D4 的
   // 局外成长主菜单（key `MainMenu`）—— **两个 key 不冲突**，后者由标题画面上的
   // 「局外成长」按钮进入。
-  scene: [MainMenuScene, BattleScene, MetaMenuScene],
+  scene: [MainMenuScene, BattleScene, MetaMenuScene, CoopLobbyScene],
 })
 
 if (mobileSize) installMobileCanvasScale(game)

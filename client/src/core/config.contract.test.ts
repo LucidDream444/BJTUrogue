@@ -42,6 +42,7 @@ function bundle(): ConfigBundle {
     balance: readJson('balance.json'),
     difficulty: readJson('difficulty.json'),
     enemies: readJson('enemies.json'),
+    coop: readJson('coop.json'),
   })
   return cached
 }
@@ -263,6 +264,7 @@ describe('契约 — 肉盾怪：击杀时间必须真的等于 ttkSeconds', () 
         balance: readJson('balance.json'),
         difficulty: readJson('difficulty.json'),
         enemies: broken,
+        coop: readJson('coop.json'),
       }),
     ).toThrow(/pierce/)
   })
@@ -363,6 +365,7 @@ describe('契约 — ConfigError 必须指出出问题的字段路径', () => {
         balance: readJson('balance.json'),
         difficulty: readJson('difficulty.json'),
         enemies: broken,
+        coop: readJson('coop.json'),
       })
       expect.unreachable('应该抛 ConfigError')
     } catch (e) {
@@ -384,6 +387,7 @@ describe('契约 — ConfigError 必须指出出问题的字段路径', () => {
         balance: readJson('balance.json'),
         difficulty: readJson('difficulty.json'),
         enemies: broken,
+        coop: readJson('coop.json'),
       }),
     ).toThrow(/pressDamageRatio/)
   })
@@ -399,6 +403,7 @@ describe('契约 — ConfigError 必须指出出问题的字段路径', () => {
         balance: readJson('balance.json'),
         difficulty: broken,
         enemies: readJson('enemies.json'),
+        coop: readJson('coop.json'),
       }),
     ).toThrow(/enemyHp/)
   })

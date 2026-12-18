@@ -7,5 +7,9 @@ CSRF_TRUSTED_ORIGINS = ["https://www.xyxy123.cn"]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
 STATIC_ROOT = Path(os.environ.get("DJANGO_STATIC_ROOT", str(BASE_DIR / "staticfiles")))
-WHITENOISE_ROOT = Path(os.environ.get("DJANGO_DOWNLOAD_ROOT", str(BASE_DIR / "download")))
+WHITENOISE_ROOT = Path(
+    os.environ.get("DJANGO_WEB_ROOT")
+    or os.environ.get("DJANGO_DOWNLOAD_ROOT")
+    or str(BASE_DIR / "game")
+)
 ROOT_URLCONF = "config.urls_native"

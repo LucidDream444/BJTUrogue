@@ -15,10 +15,15 @@ import {
   parseRewards,
   type CombatConfig,
   type RewardDef,
+  type WeaponId,
 } from '@/domains/combat/config'
 import { parseLeaderboardConfig } from '@/domains/meta/leaderboard/leaderboardConfig'
 import { submitRunScore } from '@/domains/meta/leaderboard/leaderboardService'
 import { CombatSession } from '@/domains/combat/CombatSession'
+import { CoopTransport, type WebSocketLike } from '@/domains/coop/transport'
+import { CoopRuntime } from '@/domains/coop/runtime'
+import { RemotePlayer } from '@/domains/coop/RemotePlayer'
+import type { CoopMessage } from '@/domains/coop/protocol'
 import { RewardPanel } from '@/domains/combat/RewardPanel'
 import { roomPlan } from '@/domains/combat/balance'
 import { StatusHud } from '@/domains/combat/StatusHud'
@@ -206,6 +211,12 @@ export interface BattleSceneData {
   skillLabLevel?: number
   /** 主菜单传入的共享档;测试场不传,战斗自己新建。 */
   store?: ProfileStore
+  /** 联机人数：1 = 单人（默认），2 = 房主侧的 2 人合作。 */
+  coopPlayerCount?: number
+  /** 联机角色（房主/访客）；不传 = 单人。 */
+  coopRole?: 'host' | 'guest'
+  /** 联机房间码。 */
+  roomCode?: string
 }
 
 export interface SkillLabState {
@@ -227,6 +238,40 @@ export class BattleScene extends Phaser.Scene {
   private loadout!: LoadoutHud
   private skillHud!: SkillHud
   private difficulty: Difficulty = 'normal'
+  /** 联机人数：1 = 单人（默认），2 = 房主侧的 2 人合作。驱动怪物/奖励缩放。 */
+  private coopPlayerCount = 1
+  /** 联机角色：无 = 单人；`host` = 房主（跑模拟广播快照）；`guest` = 访客（发输入渲染房主）。 */
+  private coopRole: 'host' | 'guest' | null = null
+  /** 联机房间码；`coopRole` 非空时才有。 */
+  private coopRoomCode = ''
+  private coopTransport: CoopTransport | null = null
+  private coopRuntime: CoopRuntime | null = null
+  private remotePlayer: RemotePlayer | null = null
+  private coopLastEnemySendMs = 0
+  private coopLastBuildSendMs = 0
+  /** 联机：对方当前所在的房间 id。谁进新房，另一方跟着传送过去（对等）。 */
+  private coopPeerRoomId: string | null = null
+  /** 联机：对方当前楼层。谁换层，另一方跟着换层（对等）。 */
+  private coopPeerLayer: number | null = null
+  /** 联机：对方角色 id（显示角色名）。 */
+  private coopPeerCharacterId: string | null = null
+  /** 房主：记录访客的血量（访客本地扣血后上报）。 */
+  private coopGuestHp = 0
+  private coopGuestMaxHp = 0
+  /** 房主：开箱事件订阅（dispose 时退订）。 */
+  private coopUnsubChest: (() => void) | null = null
+  /** 房主：刷宝箱事件订阅。 */
+  private coopUnsubChestSpawn: (() => void) | null = null
+  /** 双方：拾取武器事件订阅。 */
+  private coopUnsubWeapon: (() => void) | null = null
+  /** 房主：救援进度（毫秒），站尸体旁累积到 10000 复活，离开归 0。 */
+  private coopReviveMs = 0
+  /** 访客：房主是否已阵亡（来自广播）。 */
+  private coopHostDead = false
+  /** 房主：访客最后位置（阵亡时作为尸体位置）。 */
+  private coopGuestLastPos: { x: number; y: number } | null = null
+  /** 联机提示文字（对方掉线 / 访客阵亡等）。 */
+  private coopNotice: Phaser.GameObjects.Text | null = null
   /** 「出发准备」页选好的种子。`init()` 每次重开都会重置：从菜单进来才有，场景自重启时为 `undefined`。 */
   private launchSeed: number | undefined
   private skillLab = false
@@ -546,6 +591,9 @@ export class BattleScene extends Phaser.Scene {
   }
   init(data: BattleSceneData = {}): void {
     this.difficulty = data.difficulty ?? 'normal'
+    this.coopPlayerCount = Math.max(1, data.coopPlayerCount ?? 1)
+    this.coopRole = data.coopRole ?? null
+    this.coopRoomCode = data.roomCode ?? ''
     this.mode = data.mode === 'bossrush' ? 'bossrush' : 'campaign'
     this.launchSeed = data.seed
     this.launchCharacterId = data.characterId
@@ -588,6 +636,276 @@ export class BattleScene extends Phaser.Scene {
     this.resultPresented = false
     this.encounterCodex = null
   }
+
+  /* ---- 联机运行时（D5 牵头）：接入中继、同步玩家位置、渲染对方幽灵 ---- */
+
+  private setupCoop(): void {
+    if (this.coopRole === null || !this.coopRoomCode) return
+    const role = this.coopRole
+    const runtime = new CoopRuntime(role, (m) => this.coopTransport?.send(m))
+    this.coopRuntime = runtime
+    this.coopTransport = new CoopTransport(
+      {
+        httpOrigin: window.location.origin,
+        createSocket: (url) => new WebSocket(url) as unknown as WebSocketLike,
+      },
+      (m: CoopMessage) => {
+        runtime.onMessage(m)
+        if (m.type === 'enemies') {
+          this.coopHostDead = m.hostDead === true
+          if (m.reviveMs !== undefined) this.coopReviveMs = m.reviveMs
+          // 访客被房主复活（本地已死、房主说血量回正）。
+          if (role === 'guest' && m.guestHp !== undefined && m.guestHp > 0 && !this.session.player.model.alive) {
+            this.session.player.model.hp = m.guestHp
+            this.session.player.model.alive = true
+          }
+        }
+        // 房主：把访客输入（位置/朝向/开火/血量）喂给远程射手，驱动访客的武器。
+        if (m.type === 'input' && role === 'host') {
+          this.session.setGuestInput(m.x, m.y, m.facingRad, m.firing === true)
+          if (m.hp !== undefined) this.coopGuestHp = Math.max(0, m.hp)
+          if (m.maxHp !== undefined) this.coopGuestMaxHp = m.maxHp
+        }
+        // 房主：接收访客成长，替换访客远程武器的占位 build。
+        if (m.type === 'build' && role === 'host') {
+          this.session.setGuestBuild(m.weaponId, m.stats)
+          if (m.characterId) this.setPeerCharacter(m.characterId)
+        }
+        // 访客：房主配置里带角色 id，用于显示房主角色名。
+        if (m.type === 'config' && role === 'guest' && m.characterId) {
+          this.setPeerCharacter(m.characterId)
+        }
+        // 访客：房主开箱 → 本地打开同一宝箱、掉同一批武器。
+        if (m.type === 'chest' && role === 'guest') {
+          this.loot.openChestAt(m.x, m.y, m.weapons as WeaponId[])
+        }
+        // 对端拾取了武器 → 本地移除同一位置的地面武器。
+        if (m.type === 'weapon_picked') {
+          this.loot.removeWeaponAt(m.x, m.y)
+        }
+        // 访客：房主刷出宝箱 → 本地同位置补宝箱（若还没有）。
+        if (m.type === 'chest_spawn' && role === 'guest') {
+          this.loot.spawnMany(m.points)
+        }
+        // 对方掉线提示。
+        if (m.type === 'peer_left') this.showCoopNotice('对方已断开连接')
+      },
+      () => runtime.onOpen(),
+      () => {
+        runtime.onClose()
+        this.showCoopNotice('联机连接已断开')
+      },
+    )
+    this.remotePlayer = new RemotePlayer(this, role === 'host' ? '访客' : '房主')
+    // 房主：开箱时广播给访客。
+    if (role === 'host') {
+      this.coopUnsubChest = this.session.bus.on('chest_opened', (e) => {
+        this.coopTransport?.send({ type: 'chest', x: e.x, y: e.y, weapons: e.weapons })
+      })
+      this.coopUnsubChestSpawn = this.session.bus.on('chest_spawned', (e) => {
+        this.coopTransport?.send({ type: 'chest_spawn', points: e.points })
+      })
+    }
+    // 双方：拾取武器时广播给对端。
+    this.coopUnsubWeapon = this.session.bus.on('weapon_picked_up', (e) => {
+      this.coopTransport?.send({ type: 'weapon_picked', x: e.x, y: e.y })
+    })
+    this.coopTransport.connect(this.coopRoomCode, role)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.disposeCoop())
+  }
+
+  private tickCoop(delta: number): void {
+    const rt = this.coopRuntime
+    if (!rt) return
+    const p = this.session.player
+    const now = this.session.clock.nowMs
+    const remote = rt.tick(now, {
+      x: p.x,
+      y: p.y,
+      facingRad: p.meleeAngle,
+      hp: p.model.hp,
+      maxHp: p.model.maxHp,
+      firing: this.session.weapons.firing,
+      layer: this.layer,
+    })
+    if (remote && this.remotePlayer) this.remotePlayer.update(remote.x, remote.y)
+    else if (this.remotePlayer) this.remotePlayer.hide()
+
+    // 联机：对方换层了，跟着换层（对等，双方都能带对方）。
+    this.syncCoopFloor(remote)
+
+    // 房主：救援/复活状态机（每帧）。
+    this.updateCoopRevive(delta, remote)
+
+    // 房主：广播死亡/救援状态（访客血量已是访客本地扣血后上报，这里只透传）。
+    if (this.coopRole === 'host' && rt.ready && now - this.coopLastEnemySendMs >= 100) {
+      this.coopLastEnemySendMs = now
+      if (this.coopGuestMaxHp <= 0) {
+        this.coopGuestMaxHp = this.session.bundle.balance.baseline.player.maxHp
+        this.coopGuestHp = this.coopGuestMaxHp
+      }
+      this.coopTransport?.send({
+        type: 'enemies',
+        seq: rt.link.nextSeq(),
+        enemies: [],
+        guestHp: this.coopGuestHp,
+        guestMaxHp: this.coopGuestMaxHp,
+        hostDead: !this.session.player.model.alive,
+        reviveMs: this.coopReviveMs,
+      })
+    }
+
+    // 联机：谁进新房，另一方跟着传送到同一房间（对等，不再只有房主生效）。
+    if (remote && this.coopRole) {
+      const peerRoom = roomAt(this.dungeon.rooms, remote.x, remote.y)
+      if (peerRoom && peerRoom.room.id !== this.coopPeerRoomId) {
+        this.coopPeerRoomId = peerRoom.room.id
+        const spot = this.session.terrain.safeSpawn(
+          remote.x + 48,
+          remote.y,
+          this.session.player.model.stats.radius,
+        )
+        this.session.player.body.reset(spot.x, spot.y)
+      } else if (!peerRoom) {
+        this.coopPeerRoomId = null
+      }
+    }
+
+    // 访客：本地血量/死亡（本地模拟），显示救援提示。
+    if (this.coopRole === 'guest') {
+      const guestDead = !this.session.player.model.alive
+      const secs = Math.ceil(this.coopReviveMs / 1000)
+      if (guestDead) {
+        this.showCoopNotice(
+          this.coopReviveMs > 0 ? `你已阵亡，房主救援中 ${secs}s…` : '你已阵亡，等待房主救援…',
+        )
+      } else if (this.coopHostDead) {
+        this.showCoopNotice(
+          this.coopReviveMs > 0 ? `房主已阵亡，救援中 ${secs}s…` : '房主已阵亡，站到尸体旁按救援',
+        )
+      } else if (this.coopNotice && this.coopNotice.text.includes('阵亡')) {
+        this.coopNotice.setVisible(false)
+      }
+    }
+
+    // 访客：把自己的成长（武器 + 派生数值）同步给房主，1Hz 够（数值不频繁变）。
+    if (this.coopRole === 'guest' && rt.ready && now - this.coopLastBuildSendMs >= 1000) {
+      this.coopLastBuildSendMs = now
+      this.coopTransport?.send({
+        type: 'build',
+        weaponId: this.session.weapon.id,
+        stats: this.session.stats,
+        characterId: this.launchCharacterId,
+      })
+    }
+  }
+
+  private disposeCoop(): void {
+    this.coopTransport?.disconnect()
+    this.coopTransport = null
+    this.coopRuntime = null
+    this.remotePlayer?.destroy()
+    this.remotePlayer = null
+    this.coopUnsubChest?.()
+    this.coopUnsubChest = null
+    this.coopUnsubChestSpawn?.()
+    this.coopUnsubChestSpawn = null
+    this.coopUnsubWeapon?.()
+    this.coopUnsubWeapon = null
+    this.coopNotice?.destroy()
+    this.coopNotice = null
+  }
+
+  /** 顶部显示一条联机提示（对方掉线 / 访客阵亡等）。 */
+  private showCoopNotice(text: string): void {
+    if (!this.coopNotice) {
+      this.coopNotice = this.add
+        .text(this.scale.width / 2, 120, text, {
+          fontFamily: 'Microsoft YaHei',
+          fontSize: '22px',
+          color: '#ffd58a',
+          stroke: '#13182d',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5)
+        .setDepth(9000)
+    } else {
+      this.coopNotice.setText(text).setVisible(true)
+    }
+  }
+
+  /** 联机：只要还有一方活着就返回 true（双方都死才 false → 结算）。 */
+  private coopAnyAlive(): boolean {
+    if (this.coopRole === null) return this.session.player.model.alive
+    if (this.coopRole === 'host') {
+      return this.session.player.model.alive || this.coopGuestHp > 0
+    }
+    // guest：自己的存活（同步血量）+ 房主存活（广播）。
+    return this.session.player.model.alive || !this.coopHostDead
+  }
+
+  /** 联机：对方换层了，跟着换层（对等）。首次收到只记录、不跟随。 */
+  private syncCoopFloor(remote: { x: number; y: number; layer?: number } | null): void {
+    if (!remote || remote.layer === undefined || this.coopRole === null) return
+    const prev = this.coopPeerLayer
+    this.coopPeerLayer = remote.layer
+    if (prev === null) return
+    if (remote.layer !== prev && remote.layer !== this.layer) {
+      this.goToFloor(remote.layer)
+    }
+  }
+
+  /** 记录对方角色并更新 RemotePlayer 显示名（按角色换皮的名字部分）。 */
+  private setPeerCharacter(characterId: string): void {
+    if (this.coopPeerCharacterId === characterId) return
+    this.coopPeerCharacterId = characterId
+    const name = characterById(characterId)?.name ?? (this.coopRole === 'host' ? '访客' : '房主')
+    this.remotePlayer?.setName(name)
+  }
+
+  /** 房主：救援/复活状态机（每帧跑）。一方死、另一方站尸体旁 10s 复活，离开归 0。 */
+  private updateCoopRevive(deltaMs: number, guestPos: { x: number; y: number } | null): void {
+    if (this.coopRole !== 'host') return
+    const hostAlive = this.session.player.model.alive
+    const guestAlive = this.coopGuestHp > 0
+
+    if (guestPos && guestAlive) this.coopGuestLastPos = { x: guestPos.x, y: guestPos.y }
+
+    if (hostAlive && guestAlive) {
+      this.coopReviveMs = 0
+      return
+    }
+    if (!hostAlive && !guestAlive) {
+      this.coopReviveMs = 0
+      return
+    }
+
+    const alivePos = hostAlive
+      ? { x: this.session.player.x, y: this.session.player.y }
+      : guestPos
+    const corpsePos = hostAlive
+      ? (this.coopGuestLastPos ?? guestPos)
+      : { x: this.session.player.x, y: this.session.player.y }
+    if (!alivePos || !corpsePos) {
+      this.coopReviveMs = 0
+      return
+    }
+
+    const dist = Math.hypot(alivePos.x - corpsePos.x, alivePos.y - corpsePos.y)
+    if (dist <= 64) this.coopReviveMs += deltaMs
+    else this.coopReviveMs = 0
+
+    if (this.coopReviveMs >= 10000) {
+      if (hostAlive) {
+        this.coopGuestHp = 1 // 复活访客（最低血量）
+      } else {
+        // 复活房主
+        this.session.player.model.alive = true
+        this.session.player.model.hp = 1
+      }
+      this.coopReviveMs = 0
+    }
+  }
   preload(): void {
     showLoading()
     this.load.on('progress', setLoadingProgress)
@@ -602,6 +920,7 @@ export class BattleScene extends Phaser.Scene {
       'balance.json',
       'difficulty.json',
       'enemies.json',
+      'coop.json',
       'combat.json',
       'boss-skills.json',
       'boss-pools.json',
@@ -654,6 +973,7 @@ export class BattleScene extends Phaser.Scene {
         balance: this.cache.json.get('balance.json'),
         difficulty: this.cache.json.get('difficulty.json'),
         enemies: this.cache.json.get('enemies.json'),
+        coop: this.cache.json.get('coop.json'),
       })
       this.cfg = parseCombatConfig(this.cache.json.get('combat.json'))
       this.rewardDefs = parseRewards(this.cache.json.get('rewards.json'))
@@ -730,8 +1050,12 @@ export class BattleScene extends Phaser.Scene {
         this.rewardDefs,
         this.difficulty,
         this.stageConfig,
+        this.coopPlayerCount,
+        this.coopRole,
       )
       this.sessionStarted = true
+      // 联机：接入中继，房主广播快照、访客发输入，并各自渲染对方的幽灵。
+      this.setupCoop()
       // 首局创建不走 `loadFloor()`，必须在这里先设定一次；否则第零层要等
       // 玩家第一次走进房间（`enterRoom`）才全亮，刚进游戏仍是黑的。
       this.applyLightingMode()
@@ -1330,6 +1654,7 @@ export class BattleScene extends Phaser.Scene {
     this.trackPlayerRoom()
     this.recontainPlayerInCombatRoom()
     this.updateTouchUi()
+    this.tickCoop(delta)
     // `F` 只管**换层**（楼梯间里那两个入口）—— 门是走过去就行的，没有"过门键"了。
     // 人活着、没暂停才认 —— 也别在切走标签页的时候吃按键。
     if (
@@ -1384,7 +1709,8 @@ export class BattleScene extends Phaser.Scene {
       this.bossSkills?.update(this.currentBossProfile() ?? -1)
     }
     // Scene.UPDATE在本帧物理事件和全部伤害生产者之后运行，不在单个死亡回调抢先暂停。
-    const outcome = this.flow?.adjudicate(this.session.player.model.alive)
+    // 联机：只要还有一方活着就不结算（另一方进入可被救援的阵亡态）。
+    const outcome = this.flow?.adjudicate(this.coopAnyAlive())
     if (outcome === 'cleared') this.finishRun()
     else if (outcome === 'dead') this.endRun('dead')
     if (this.runEnded) return
@@ -1886,6 +2212,8 @@ export class BattleScene extends Phaser.Scene {
    * 后者是按旧的大竞技场调的，撒在一间教室里等于怪全糊在玩家脸上。
    */
   private spawnRoomEnemies(unit: DungeonRoom): void {
+    // 联机双方都跑完整本地模拟（同种子）：访客也能看到真怪物、AI 与弹幕。
+    // 房主只权威同步血量/死亡/掉落（见 tickCoop）。
     this.session.beginTalentRoom(unit.room.id,unit.room.kind==='boss')
     if (this.mode === 'bossrush') {
       // BOSSRUSH 一层 1—3 位首领（简单 1 / 普通 2 / 困难 3），外加首领房小怪：
@@ -1960,7 +2288,7 @@ export class BattleScene extends Phaser.Scene {
     //    `Room.budget` 由 D2 按「到楼梯间的跳数」算（`gen/budget.ts`），
     //    `budgetBase` 是 `t = 0`（出生点旁边那间）的值 —— 比值正好是强度倍数。
     const growth = unit.room.budget / this.rooms.budgetBase
-    const p = roomPlan(this.bundle, this.cfg, this.difficulty, growth, this.layer)
+    const p = roomPlan(this.bundle, this.cfg, this.difficulty, growth, this.layer, this.coopPlayerCount)
     // Elite rooms: one boss from the run's elite pool, shrunk and halved. It keeps
     // movement + barrages but never casts configured skills.
     if (unit.room.kind === 'elite' && this.bossPicks.elites.length > 0) {

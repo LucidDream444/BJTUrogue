@@ -1,5 +1,6 @@
 ﻿import Phaser from 'phaser'
 import { Rng } from '@/core/rng'
+import { coopScaledModifiers } from '@/core/config'
 import type { EnemyKind } from '@/core/events'
 import { textureKeyFor } from '@/core/assets'
 import { BOSS_ROSTER_ART, NAILONG_SKILL_AUDIO } from '@/core/assetManifest'
@@ -129,7 +130,7 @@ export class BossEncounterController {
   ) {
     const e = session.enemies.skills
     this.baseDamageMultiplier =
-      session.bundle.difficulty.difficulties[session.difficulty].enemyDamage *
+      coopScaledModifiers(session.bundle, session.difficulty, session.coopPlayerCount).enemyDamage *
       session.cfg.encounter.bossDamageMultiplier
     this.screen = scene.add.graphics().setDepth(9000)
     this.weapon = scene.add

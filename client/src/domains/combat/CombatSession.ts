@@ -18,6 +18,7 @@ import { earliestObstacleHit } from './BarrierSweep'
 import { stageGeometry, type StageCollisionConfig } from './StageGeometry'
 import { EnemyBridge } from './EnemyBridge'
 import { Weapons } from './Weapons'
+import { RemoteShooter } from '@/domains/coop/RemoteShooter'
 import { CombatFeedback } from './CombatFeedback'
 import { CombatAudio } from './CombatAudio'
 import { CharacterVoice } from './CharacterVoice'
@@ -69,6 +70,14 @@ export class CombatSession {
   private readonly lightSolids: LightRect[] = []
   readonly enemies: EnemyBridge
   readonly weapons: Weapons
+  /** 联机：访客在房主侧的远程射手（房主才有）。 */
+  remoteShooter: RemoteShooter | null = null
+  /** 联机：访客在房主侧的武器系统，复用现有武器打到权威敌人上（房主才有）。 */
+  guestWeapons: Weapons | null = null
+  /** 联机：访客当前武器 id（同步自访客成长）。 */
+  guestWeaponId: string | null = null
+  /** 联机：访客派生的战斗数值（同步自访客成长；空则用房主占位）。 */
+  guestStats: EffectiveStats | null = null
   readonly drops: RecoveryDrops
   readonly rewards: RewardRun
   readonly feedback: CombatFeedback
@@ -130,6 +139,8 @@ export class CombatSession {
     readonly rewardDefs: RewardDef[],
     readonly difficulty: Difficulty,
     private stageConfig: StageCollisionConfig,
+    readonly coopPlayerCount = 1,
+    readonly coopRole: 'host' | 'guest' | null = null,
   ) {
     this.weaponRng = new Rng((cfg.arena.seed ^ 0x57454150) >>> 0)
     // 每局独立的武器表，角色专属武器随弈川入场。
@@ -186,6 +197,7 @@ export class CombatSession {
       bundle,
       cfg,
       difficulty,
+      coopPlayerCount,
       () => this.player.view(),
       cfg.arena.seed,
       {
@@ -281,6 +293,23 @@ export class CombatSession {
       (weapon) => this.audio.fire(weapon),
       {state:this.talents,attack:(event)=>this.talentCombat.attack(event),hit:(event)=>this.talentCombat.hit(event)},
     )
+    // 联机房主：给访客开一套远程武器。复用同一个 `EnemyBridge` 端口，所以访客的
+    // 子弹打在房主的权威敌人上（真正联机打怪）。武器/属性先用房主的做占位，
+    // 等「访客成长同步」之后再换成访客自己的 build。
+    if (this.coopRole === 'host') {
+      this.remoteShooter = new RemoteShooter()
+      this.guestWeapons = new Weapons(
+        scene,
+        this.clock,
+        cfg,
+        new Rng(cfg.arena.seed + 99),
+        this.enemies,
+        this.remoteShooter as unknown as Player,
+        this.terrain,
+        () => {},
+        undefined,
+      )
+    }
     this.feedback = new CombatFeedback(scene, this.bus, this.clock, cfg, (id) =>
       id === this.player.model.id
         ? { x: this.player.x, y: this.player.y }
@@ -470,6 +499,21 @@ export class CombatSession {
     else this.weapons.stopFiring()
   }
 
+  /** 联机：把访客的输入（位置/朝向/开火）喂给房主侧的远程射手。 */
+  setGuestInput(x: number, y: number, facingRad: number, firing: boolean): void {
+    if (!this.remoteShooter || !this.guestWeapons) return
+    this.remoteShooter.x = x
+    this.remoteShooter.feetY = y
+    this.remoteShooter.angle = facingRad
+    this.guestWeapons.firing = firing
+  }
+
+  /** 联机：把访客的成长（武器 + 派生数值）同步过来，替换占位 build。 */
+  setGuestBuild(weaponId: string, stats: EffectiveStats): void {
+    this.guestWeaponId = weaponId
+    this.guestStats = stats
+  }
+
   /** 当前技能种类与放置状态，供触摸 HUD 决定按钮形态。 */
   skillName(): string | null {
     return this.skill?.name ?? null
@@ -562,6 +606,17 @@ export class CombatSession {
     this.talentAura?.update()
     this.weapons.resolveTerrain()
     this.weapons.draw()
+    // 联机：驱动访客的远程武器（房主才有）。`update` 内部按 `firing` 决定是否开火，
+    // 并推进访客子弹的飞行/命中 —— 命中走同一个 `EnemyBridge` 端口，打在权威敌人上。
+    if (this.guestWeapons) {
+      const guestWeapon = this.guestWeaponId
+        ? (this.cfg.weapons.find((w) => w.id === this.guestWeaponId) ?? this.weapon)
+        : this.weapon
+      const guestStats = this.guestStats ?? this.stats
+      this.guestWeapons.update(guestStats, guestWeapon)
+      this.guestWeapons.resolveTerrain()
+      this.guestWeapons.draw()
+    }
     this.feedback.update()
   }
   private checkWater(): void {

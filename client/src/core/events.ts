@@ -85,6 +85,11 @@ export interface RunContext {
   readonly runId: string
   readonly characterId: string
   readonly difficulty: 'easy' | 'normal' | 'hard'
+  /**
+   * 联机人数：1 = 单人（默认），2 = 2 人合作。房主用它驱动怪物血量/数量/奖励缩放；
+   * 访客不跑本地模拟，不消费这个字段。
+   */
+  readonly coopPlayerCount?: number
 }
 
 export interface RunResultSnapshot extends RunContext {
