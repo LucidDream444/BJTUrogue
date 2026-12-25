@@ -104,6 +104,187 @@ describe('联机协议 parseMessage', () => {
     expect(isValidRoomCode('AB')).toBe(false)
     expect(isValidRoomCode('ABCDEFG')).toBe(false)
   })
+
+  it('解析房主权威扩展：玩家形象字段 / 敌人表现快照', () => {
+    expect(
+      parseMessage({
+        type: 'snapshot',
+        seq: 2,
+        x: 1,
+        y: 2,
+        facingRad: 0.5,
+        hp: 40,
+        maxHp: 50,
+        aimX: 10,
+        aimY: 20,
+        characterId: 'athlete',
+        weaponId: 'pulse',
+        firing: true,
+        moving: true,
+        alive: true,
+      }),
+    ).toMatchObject({
+      type: 'snapshot',
+      characterId: 'athlete',
+      weaponId: 'pulse',
+      firing: true,
+      moving: true,
+      alive: true,
+      aimX: 10,
+      aimY: 20,
+    })
+    expect(
+      parseMessage({
+        type: 'input',
+        seq: 1,
+        x: 1,
+        y: 2,
+        facingRad: 0,
+        characterId: 'scholar',
+        weaponId: 'pencil',
+        aimX: 3,
+        aimY: 4,
+        moving: true,
+        alive: true,
+      }),
+    ).toMatchObject({ type: 'input', characterId: 'scholar', weaponId: 'pencil', moving: true })
+    expect(
+      parseMessage({
+        type: 'enemies',
+        seq: 1,
+        enemies: [
+          {
+            id: 5,
+            kind: 'tank',
+            x: 10,
+            y: 20,
+            hp: 30,
+            maxHp: 60,
+            gen: 0,
+            state: 'windup',
+            vx: 1,
+            vy: 2,
+            flipX: true,
+            texture: 'boss_bull_idle',
+            frame: 3,
+            scale: 1.5,
+            radius: 34,
+            bossStage: 2,
+            bossId: 'bull',
+            bossLayer: 1,
+            finalBoss: false,
+            elite: true,
+          },
+        ],
+      }),
+    ).toMatchObject({
+      type: 'enemies',
+      enemies: [
+        {
+          id: 5,
+          state: 'windup',
+          texture: 'boss_bull_idle',
+          frame: 3,
+          scale: 1.5,
+          bossStage: 2,
+          elite: true,
+        },
+      ],
+    })
+  })
+
+  it('解析权威战利品 / 访客动作 / 世界进度 / 子弹快照', () => {
+    expect(
+      parseMessage({
+        type: 'loot',
+        chests: [{ x: 1, y: 2, state: 'dropped' }],
+        ground: [{ id: 'pulse', x: 3, y: 4, reward: true, chest: 0 }],
+      }),
+    ).toEqual({
+      type: 'loot',
+      chests: [{ x: 1, y: 2, state: 'dropped' }],
+      ground: [{ id: 'pulse', x: 3, y: 4, reward: true, chest: 0 }],
+    })
+    expect(parseMessage({ type: 'loot', chests: [{ x: 1, y: 2, state: 'bad' }], ground: [] })).toBeNull()
+    expect(parseMessage({ type: 'guest_action', kind: 'open_chest', x: 5, y: 6 })).toEqual({
+      type: 'guest_action',
+      kind: 'open_chest',
+      x: 5,
+      y: 6,
+      weaponId: undefined,
+    })
+    expect(parseMessage({ type: 'guest_action', kind: 'drop_weapon', x: 5, y: 6, weaponId: 'pulse' }))
+      .toMatchObject({ kind: 'drop_weapon', weaponId: 'pulse' })
+    expect(
+      parseMessage({
+        type: 'world',
+        layer: 1,
+        zone: 'main',
+        activeRoom: 2,
+        combatRooms: [2],
+        cleared: [1],
+        visited: [1, 2],
+        won: false,
+      }),
+    ).toEqual({
+      type: 'world',
+      layer: 1,
+      zone: 'main',
+      activeRoom: 2,
+      combatRooms: [2],
+      cleared: [1],
+      visited: [1, 2],
+      won: false,
+    })
+    expect(
+      parseMessage({
+        type: 'shots',
+        shots: [{ id: 1, weaponId: 'pencil', x: 10, y: 20, angle: 0.5 }],
+      }),
+    ).toEqual({ type: 'shots', shots: [{ id: 1, weaponId: 'pencil', x: 10, y: 20, angle: 0.5 }] })
+    expect(parseMessage({ type: 'shots', shots: [{ id: 1, weaponId: 2, x: 0, y: 0, angle: 0 }] })).toBeNull()
+  })
+
+  it('解析房主权威扩展：敌方弹幕 / 救援 / 强制进房换层', () => {
+    const enemies = parseMessage({
+      type: 'enemies',
+      seq: 3,
+      enemies: [],
+      enemyShots: [{ id: 1, x: 2, y: 3, radius: 8, color: 255 }],
+      reviveSeq: 2,
+      reviving: true,
+    })
+    expect(enemies).toMatchObject({
+      type: 'enemies',
+      reviveSeq: 2,
+      reviving: true,
+      enemyShots: [{ id: 1, x: 2, y: 3, radius: 8, color: 255 }],
+    })
+    expect(parseMessage({ type: 'teleport', x: 1, y: 2 })).toEqual({ type: 'teleport', x: 1, y: 2 })
+    expect(parseMessage({ type: 'enter_room', x: 1, y: 2 })).toEqual({ type: 'enter_room', x: 1, y: 2 })
+    expect(parseMessage({ type: 'change_floor', layer: 2, zone: 'main' })).toEqual({
+      type: 'change_floor',
+      layer: 2,
+      zone: 'main',
+    })
+    expect(parseMessage({ type: 'guest_action', kind: 'start_revive', x: 1, y: 2 })).toMatchObject({
+      type: 'guest_action',
+      kind: 'start_revive',
+    })
+    expect(
+      parseMessage({
+        type: 'world',
+        layer: 1,
+        zone: 'main',
+        activeRoom: null,
+        combatRooms: [],
+        cleared: [],
+        visited: [],
+        bossCleared: [1],
+      }),
+    ).toMatchObject({ type: 'world', bossCleared: [1] })
+    expect(parseMessage({ type: 'change_floor', layer: 2, zone: 'bad' })).toBeNull()
+  })
 })
 
 describe('联机房间 REST（注入假 fetch）', () => {

@@ -108,6 +108,12 @@ export interface CoopConfig {
   enemyCountMultiplier: number
   /** 宝箱房开出的武器数量（单人固定 1，联机 = 每人一把）。 */
   chestWeaponCount: number
+  /** 按住互动键原地救援倒地队友所需时间（毫秒）。 */
+  reviveMs: number
+  /** 站在尸体多近才能开始/继续救援（px）。 */
+  reviveRadius: number
+  /** 救起后恢复的血量比例。 */
+  reviveHpRatio: number
 }
 
 export interface AiConfig {
@@ -795,6 +801,9 @@ export const DEFAULT_COOP: CoopConfig = {
   enemyDamageMultiplier: 1,
   enemyCountMultiplier: 1,
   chestWeaponCount: 1,
+  reviveMs: 5000,
+  reviveRadius: 72,
+  reviveHpRatio: 0.3,
 }
 
 export function validateCoop(raw: unknown): CoopConfig {
@@ -810,6 +819,9 @@ export function validateCoop(raw: unknown): CoopConfig {
       min: 0,
     }),
     chestWeaponCount: needNumber(r.chestWeaponCount, 'coop.chestWeaponCount', { min: 1 }),
+    reviveMs: needNumber(r.reviveMs ?? 5000, 'coop.reviveMs', { min: 100 }),
+    reviveRadius: needNumber(r.reviveRadius ?? 72, 'coop.reviveRadius', { min: 8 }),
+    reviveHpRatio: needNumber(r.reviveHpRatio ?? 0.3, 'coop.reviveHpRatio', { min: 0.01, max: 1 }),
   }
 }
 

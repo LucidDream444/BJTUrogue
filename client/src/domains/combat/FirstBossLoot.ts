@@ -6,6 +6,7 @@ import type { WeaponId } from './config'
 import { textureKeyFor } from '@/core/assets'
 import type { CombatSession } from './CombatSession'
 import type { Unsubscribe } from '@/core/events'
+import type { LootChestSnap, LootGroundSnap } from '@/domains/coop/protocol'
 
 interface GroundWeapon {
   id: WeaponId
@@ -25,6 +26,12 @@ interface ChestRuntime {
   openedAt: number
 }
 
+/** 联机权威战利品快照（与 `LootStateMsg` 的 `chests`/`ground` 同构）。 */
+export interface LootSnapshot {
+  chests: LootChestSnap[]
+  ground: LootGroundSnap[]
+}
+
 /**
  * Boss chest plus persistent room loot. Replacement drops remain until picked up or room exit.
  *
@@ -37,6 +44,8 @@ export class FirstBossLoot {
   private readonly halo: Phaser.GameObjects.Graphics
   private readonly ground: GroundWeapon[] = []
   private choice: GroundWeapon | null = null
+  /** 访客：已向房主请求拾取的地面武器坐标（等待授权期间不重复请求）。 */
+  private guestPickupPending: { x: number; y: number } | null = null
   private readonly off: Unsubscribe
   private disposed = false
   constructor(
@@ -62,8 +71,115 @@ export class FirstBossLoot {
   get opened(): boolean {
     return this.chests.some((chest) => chest.state !== 'closed')
   }
+  /** 当前宝箱与地面武器的权威快照（联机同步用）。 */
+  snapshot(): LootSnapshot {
+    return {
+      chests: this.chests.map((chest) => ({
+        x: chest.image.x,
+        y: chest.image.y,
+        state: chest.state,
+      })),
+      ground: this.ground.map((item) => ({
+        id: item.id,
+        x: item.image.x,
+        y: item.image.y,
+        reward: item.reward,
+        ...(item.chest ? { chest: this.chests.indexOf(item.chest) } : {}),
+      })),
+    }
+  }
+  /** 快照指纹，用于变更检测（只在变化时广播/应用）。 */
+  snapshotKey(): string {
+    return JSON.stringify(this.snapshot())
+  }
+  /** 联机访客：按房主权威快照重建本地宝箱与地面武器（不发任何事件）。 */
+  applySnapshot(snap: LootSnapshot): void {
+    // 直接清空选择，不碰可能已销毁对象的 label。
+    this.choice = null
+    for (const item of this.ground) {
+      item.image.destroy()
+      item.label.destroy()
+    }
+    this.ground.length = 0
+    for (const chest of this.chests) {
+      chest.image.destroy()
+      chest.hint.destroy()
+    }
+    this.chests.length = 0
+    this.halo.clear()
+    const cfg = this.session.cfg.chest
+    for (const c of snap.chests) {
+      const image = this.scene.add
+        .image(c.x, c.y, textureKeyFor(this.scene, WEAPON_ART.chest))
+        .setDisplaySize(cfg.visualSize, cfg.visualSize)
+        .setDepth(c.y + 1)
+      const closed = c.state === 'closed'
+      const hint = this.scene.add
+        .text(
+          c.x,
+          c.y - 48,
+          closed
+            ? this.mobile
+              ? '宝箱 · 靠近点互动键'
+              : '宝箱 · 靠近按 E'
+            : this.mobile
+              ? '宝箱已开启 · 靠近后点互动键'
+              : '宝箱已开启 · 靠近武器按 E',
+          {
+            fontFamily: 'Microsoft YaHei',
+            fontSize: '14px',
+            color: '#fff1ac',
+            stroke: '#13182d',
+            strokeThickness: 4,
+          },
+        )
+        .setOrigin(0.5)
+        .setDepth(4000)
+      if (!closed) image.setTint(0x87cfff).setAlpha(0.6)
+      this.chests.push({
+        image,
+        hint,
+        state: c.state,
+        // 已开箱（非 collected）不重放开箱特效。
+        openedAt: c.state === 'dropped' ? this.session.clock.nowMs - cfg.openFxMs : 0,
+      })
+    }
+    for (const g of snap.ground) {
+      const def = this.session.cfg.weapons.find((w) => w.id === g.id)
+      if (!def) continue
+      const image = this.scene.add
+        .image(g.x, g.y, textureKeyFor(this.scene, def.artKey))
+        .setDisplaySize(51, 46)
+        .setDepth(g.y + 10)
+      const label = this.scene.add
+        .text(g.x, g.y - 38, def.name + (this.mobile ? ' · 点互动键拾取' : ' · 按 E 拾取'), {
+          fontFamily: 'Microsoft YaHei',
+          fontSize: '12px',
+          color: '#f9e8bd',
+          stroke: '#0b1320',
+          strokeThickness: 4,
+          align: 'center',
+        })
+        .setOrigin(0.5)
+        .setDepth(4000)
+      this.ground.push({
+        id: g.id as WeaponId,
+        image,
+        label,
+        reward: g.reward,
+        chest: g.chest !== undefined ? this.chests[g.chest] : undefined,
+      })
+    }
+    if (this.guestPickupPending) {
+      const p = this.guestPickupPending
+      if (!this.ground.some((g) => Math.hypot(g.image.x - p.x, g.image.y - p.y) <= 48)) {
+        this.guestPickupPending = null
+      }
+    }
+  }
   reset(): void {
     this.cancelReplacement()
+    this.guestPickupPending = null
     for (const item of this.ground) {
       item.image.destroy()
       item.label.destroy()
@@ -167,6 +283,15 @@ export class FirstBossLoot {
       }
     }
     if (nearestChest) {
+      if (this.session.coopRole === 'guest') {
+        // 访客不本地开箱（不碰随机数），请房主权威开箱后广播快照。
+        this.session.bus.emit('coop_guest_action', {
+          kind: 'open_chest',
+          x: nearestChest.image.x,
+          y: nearestChest.image.y,
+        })
+        return
+      }
       this.openChest(nearestChest)
       return
     }
@@ -187,6 +312,7 @@ export class FirstBossLoot {
   }
 
   private openChest(chest: ChestRuntime): void {
+    if (this.session.coopRole === 'guest') return
     const cfg = this.session.cfg.chest
     chest.state = 'dropped'
     chest.openedAt = this.session.clock.nowMs
@@ -241,6 +367,28 @@ export class FirstBossLoot {
     })
     nearest.hint.setText(this.mobile ? '宝箱已开启 · 靠近后点互动键' : '宝箱已开启 · 靠近武器按 E')
   }
+  /** 房主：按坐标打开容差内最近的未开宝箱（访客请求开箱时调用）。 */
+  openChestNear(x: number, y: number, tolerance = 48): boolean {
+    if (this.session.coopRole === 'guest') return false
+    let nearest: ChestRuntime | null = null
+    let nearestDist = tolerance
+    for (const chest of this.chests) {
+      if (chest.state !== 'closed') continue
+      const d = Phaser.Math.Distance.Between(x, y, chest.image.x, chest.image.y)
+      if (d <= nearestDist) {
+        nearestDist = d
+        nearest = chest
+      }
+    }
+    if (!nearest) return false
+    this.openChest(nearest)
+    return true
+  }
+  /** 房主：把访客替换武器丢下的旧武器加入权威地面战利品。 */
+  dropFromPeer(id: WeaponId, x: number, y: number): void {
+    if (!this.session.cfg.weapons.some((w) => w.id === id)) return
+    this.drop(id, x, y, false)
+  }
   /** 抽一把不在 `avoid` 里、也不在玩家背包里的武器；抽不中就返回 null。 */
   private pickDistinctWeapon(avoid: Set<WeaponId>): WeaponId | null {
     for (let attempt = 0; attempt < 8; attempt++) {
@@ -256,6 +404,19 @@ export class FirstBossLoot {
       item.label.setText('已携带此武器 · 留在地面')
       return
     }
+    if (this.session.coopRole === 'guest') {
+      if (this.session.inventory.length >= 2) {
+        this.choice = item
+        item.label.setText(
+          this.mobile
+            ? '武器槽已满 · 点互动键取消\n旧武器留在脚边'
+            : '按 1 / 2 替换 · 旧武器留在脚边\nEsc 取消，地面武器保留',
+        )
+        return
+      }
+      this.requestGuestPickup(item)
+      return
+    }
     if (this.session.pickupWeapon(item.id)) {
       this.collect(item)
       return
@@ -268,6 +429,53 @@ export class FirstBossLoot {
           : '按 1 / 2 替换 · 旧武器留在脚边\nEsc 取消，地面武器保留',
       )
     }
+  }
+  /** 访客：请求房主从权威地面移除该武器并授予自己（避免两人抢同一把）。 */
+  private requestGuestPickup(item: GroundWeapon, slot?: number): void {
+    const x = item.image.x
+    const y = item.image.y
+    if (
+      this.guestPickupPending &&
+      Math.hypot(this.guestPickupPending.x - x, this.guestPickupPending.y - y) < 8
+    ) {
+      return
+    }
+    this.guestPickupPending = { x, y }
+    this.session.bus.emit('coop_guest_action', { kind: 'pickup_weapon', x, y, slot })
+  }
+  /** 房主：从权威地面移除 (x,y) 附近的武器并返回武器 id（访客拾取请求用）。 */
+  takeWeaponAt(x: number, y: number): WeaponId | null {
+    let closest: GroundWeapon | null = null
+    let closestDist = 32
+    for (const item of this.ground) {
+      const d = Phaser.Math.Distance.Between(x, y, item.image.x, item.image.y)
+      if (d <= closestDist) {
+        closestDist = d
+        closest = item
+      }
+    }
+    if (!closest) return null
+    const id = closest.id
+    const index = this.ground.indexOf(closest)
+    this.ground.splice(index, 1)
+    closest.image.destroy()
+    closest.label.destroy()
+    if (this.choice === closest) this.choice = null
+    if (closest.reward && closest.chest) {
+      closest.chest.state = 'collected'
+      closest.chest.hint.setText(this.mobile ? '已拾取武器 · 点换武器键切换' : '已拾取武器 · 1 / 2 或 Q 切换')
+    }
+    return id
+  }
+  /** 房主确认后，访客把武器放进背包（或替换指定槽位）。 */
+  applyGuestGrant(id: WeaponId, slot?: number): void {
+    this.guestPickupPending = null
+    if (slot !== undefined && Number.isInteger(slot) && slot >= 0 && slot < 2) {
+      this.choice = null
+      this.session.replaceWeapon(slot, id)
+      return
+    }
+    this.session.pickupWeapon(id)
   }
   private collect(item: GroundWeapon): void {
     const index = this.ground.indexOf(item)
@@ -315,6 +523,10 @@ export class FirstBossLoot {
     ) {
       this.cancelReplacement()
       return false
+    }
+    if (this.session.coopRole === 'guest') {
+      this.requestGuestPickup(item, slot)
+      return true
     }
     // weapon_replaced synchronously adds the old gun; collect only the selected item.
     if (!this.session.replaceWeapon(slot, item.id)) return false

@@ -19,6 +19,7 @@ import { stageGeometry, type StageCollisionConfig } from './StageGeometry'
 import { EnemyBridge } from './EnemyBridge'
 import { Weapons } from './Weapons'
 import { RemoteShooter } from '@/domains/coop/RemoteShooter'
+import { GuestTarget } from '@/domains/coop/GuestTarget'
 import { CombatFeedback } from './CombatFeedback'
 import { CombatAudio } from './CombatAudio'
 import { CharacterVoice } from './CharacterVoice'
@@ -70,6 +71,10 @@ export class CombatSession {
   private readonly lightSolids: LightRect[] = []
   readonly enemies: EnemyBridge
   readonly weapons: Weapons
+  /** 联机：访客在房主侧的受击目标（房主才有；怪物会追击/攻击它）。 */
+  guestTarget: GuestTarget | null = null
+  /** 联机：房主侧访客血量变化（敌人伤害）回调。 */
+  onGuestTargetHp: ((hp: number, maxHp: number, alive: boolean) => void) | null = null
   /** 联机：访客在房主侧的远程射手（房主才有）。 */
   remoteShooter: RemoteShooter | null = null
   /** 联机：访客在房主侧的武器系统，复用现有武器打到权威敌人上（房主才有）。 */
@@ -190,6 +195,13 @@ export class CombatSession {
       ...bundle.enemies.enemies.splitter.generations.map((g) => g.radius),
     )
     this.player.setWeapon(this.weapon)
+    if (this.coopRole === 'host') {
+      this.guestTarget = new GuestTarget(
+        bundle.balance.baseline.player.radius,
+        bundle.balance.baseline.player.maxHp,
+        (_amount, hp, maxHp, alive) => this.onGuestTargetHp?.(hp, maxHp, alive),
+      )
+    }
     this.enemies = new EnemyBridge(
       scene,
       this.bus,
@@ -232,6 +244,9 @@ export class CombatSession {
       this.lighting,
       (obj) => this.lighting.applyMask(obj),
     )
+    if (this.guestTarget) {
+      this.enemies.setExtraPlayers(() => (this.guestTarget ? [this.guestTarget] : []))
+    }
     for (const rect of this.terrain.water) {
       const zone = scene.add.zone(
         rect.x + rect.width / 2,
@@ -331,10 +346,15 @@ export class CombatSession {
       this.bus.on('enemy_vortex_started', (field) => { this.vortices.set(field.fieldId, field) }),
       this.bus.on('enemy_vortex_ended', ({ fieldId }) => { this.vortices.delete(fieldId) }),
       this.bus.on('enemy_attack_requested', (request) => {
-        if (request.targetId !== this.player.model.id ||
-          request.targetSpawnSeq !== this.player.model.spawnSeq || this.clock.paused || this.clock.frozen)
-          return
-        this.player.model.takeHit(request)
+        if (this.clock.paused || this.clock.frozen) return
+        if (request.targetId === this.player.model.id &&
+          request.targetSpawnSeq === this.player.model.spawnSeq) {
+          this.player.model.takeHit(request)
+        } else if (this.guestTarget &&
+          request.targetId === this.guestTarget.model.id &&
+          request.targetSpawnSeq === this.guestTarget.model.spawnSeq) {
+          this.guestTarget.model.takeHit(request)
+        }
       }),
       this.bus.on('player_hurt', () => {
         this.voice.play('hurt')
@@ -501,6 +521,7 @@ export class CombatSession {
 
   /** 联机：把访客的输入（位置/朝向/开火）喂给房主侧的远程射手。 */
   setGuestInput(x: number, y: number, facingRad: number, firing: boolean): void {
+    this.guestTarget?.setPose(x, y)
     if (!this.remoteShooter || !this.guestWeapons) return
     this.remoteShooter.x = x
     this.remoteShooter.feetY = y
@@ -508,10 +529,70 @@ export class CombatSession {
     this.guestWeapons.firing = firing
   }
 
+  /** 联机房主：同步访客权威血量/存活到敌方目标（复活/本地落水/初始状态）。 */
+  setGuestTargetState(hp: number, maxHp: number, alive: boolean): void {
+    this.guestTarget?.setState(hp, maxHp, alive)
+  }
+
+  /** 联机：把本地玩家传送到指定点（强制进房/跟随换层），同步更新落水判定起点。 */
+  teleportPlayer(x: number, y: number): void {
+    const radius = this.player.model.stats.radius
+    const spot = this.terrain.safeSpawn(x, y, radius, radius)
+    this.player.clearInput()
+    this.player.body.reset(spot.x, spot.y)
+    this.player.draw()
+    this.previousFeet = { x: this.player.x, y: this.player.feetY }
+  }
+
   /** 联机：把访客的成长（武器 + 派生数值）同步过来，替换占位 build。 */
   setGuestBuild(weaponId: string, stats: EffectiveStats): void {
     this.guestWeaponId = weaponId
     this.guestStats = stats
+  }
+
+  /**
+   * 联机：被队友救起 / 房主权威复活。清掉死亡暂停与 `dead` 闸门，恢复时钟与物理。
+   * 之前直接改 `model.alive = true` 是不够的 —— `dead` 仍然是 true，
+   * 下一帧 `update()` 又会 `pause('death')`，人永远动不了。
+   */
+  revive(hp?: number): void {
+    const model = this.player.model
+    const next = Math.max(1, Math.min(model.maxHp, Math.round(hp ?? model.maxHp * 0.3)))
+    model.alive = true
+    model.hp = next
+    model.deathCause = null
+    model.hurtUntilMs = 0
+    model.protectedUntilMs = this.clock.nowMs + 1000
+    this.dead = false
+    const hadDeath = this.reasons.delete('death')
+    if (this.reasons.size === 0) {
+      this.clock.resume()
+      this.scene.physics.world.resume()
+    }
+    this.player.clearInput()
+    this.player.draw()
+    if (hadDeath) this.bus.emit('app_resumed', {})
+  }
+
+  /**
+   * 联机访客：血量/存活以房主权威为准。房主广播的 guestHp 落到本地玩家身上：
+   * 大于 0 且本地已死 → 复活；等于 0 且本地还活着 → 进入阵亡态等待救援。
+   */
+  applyRemoteHp(hp: number): void {
+    const model = this.player.model
+    if (!Number.isFinite(hp)) return
+    if (hp > 0) {
+      if (!model.alive) this.revive(hp)
+      else model.hp = Math.min(model.maxHp, hp)
+      return
+    }
+    if (!model.alive) return
+    model.hp = 0
+    model.alive = false
+    model.deathCause = 'damage'
+    this.dead = true
+    this.weapons.clear()
+    this.pause('death')
   }
 
   /** 当前技能种类与放置状态，供触摸 HUD 决定按钮形态。 */

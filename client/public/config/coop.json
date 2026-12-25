@@ -6,5 +6,8 @@
   "enemyHpMultiplier": 1.8,
   "enemyDamageMultiplier": 1.0,
   "enemyCountMultiplier": 1.0,
-  "chestWeaponCount": 2
+  "chestWeaponCount": 2,
+  "reviveMs": 5000,
+  "reviveRadius": 72,
+  "reviveHpRatio": 0.3
 }

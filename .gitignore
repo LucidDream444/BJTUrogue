@@ -51,6 +51,13 @@ junit.xml
 
 # 本地部署打包产物（output/ 下仍有需要跟踪的截图与调试脚本）
 output/*.zip
+# 答辩演示用生成的视频 / GIF / 脚本与临时文件（PPT 已内嵌，不随游戏代码入库）
+output/videos/
+output/gifs/
+output/media-scripts/
+output/backup_*.pptx
+# 本机演示用临时 Vite 配置
+client/vite.run.config.ts
 
 # ------------------------------------------------------------------------------
 # 服务端 / 配置校验：Python / Django / DRF

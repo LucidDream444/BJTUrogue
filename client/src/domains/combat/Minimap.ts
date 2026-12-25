@@ -705,6 +705,11 @@ export class Minimap {
    * 看起来就是「根本没有小地图」，而且不报任何错。
    * 写 `camera.originX/Y` 而不是 0.5，换画布尺寸、换 `fitCamera()` 的取景都不会再错。
    */
+  /** 战斗/首领连战期间隐藏整块小地图。 */
+  setVisible(visible: boolean): void {
+    this.root.setVisible(visible)
+  }
+
   /** 触屏模式才缩小面板、下移位置；PC 保持原来的 1:1 面板。 */
   setMobileLayout(mobile: boolean): void {
     this.mobileLayout = mobile
@@ -756,6 +761,18 @@ export class Minimap {
       y:
         camera.height * camera.originY * (1 - 1 / z) +
         (inset + PANEL.height * this.panelScale + gap) / z,
+    }
+  }
+
+  /** 小地图隐藏时，HUD 贴右上角用的锚点。 */
+  topRightAnchor(camera: Phaser.Cameras.Scene2D.Camera): { x: number; y: number } {
+    const z = camera.zoom
+    const inset = this.topInset()
+    return {
+      x:
+        camera.width * camera.originX * (1 - 1 / z) +
+        (camera.width - PANEL.inset - PANEL.width * this.panelScale) / z,
+      y: camera.height * camera.originY * (1 - 1 / z) + inset / z,
     }
   }
 

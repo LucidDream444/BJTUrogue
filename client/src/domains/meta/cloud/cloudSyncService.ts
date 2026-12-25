@@ -40,6 +40,17 @@ export class CloudSyncService {
     this.resultListeners.add(listener)
     return () => this.resultListeners.delete(listener)
   }
+  private readonly connectionListeners = new Set<() => void>()
+  /** 订阅登录/在线状态变化（刷新角标用）。 */
+  subscribeConnection(listener: () => void): () => void {
+    this.connectionListeners.add(listener)
+    return () => this.connectionListeners.delete(listener)
+  }
+  private notifyConnection(): void {
+    for (const listener of [...this.connectionListeners]) {
+      try { listener() } catch { /* UI 刷新失败不影响账号状态 */ }
+    }
+  }
   private timer: ReturnType<typeof setInterval> | null = null
   private readonly resume = (): void => { void this.syncGate?.trigger() }
   private readonly manual = (): void => { void this.sync() }
@@ -86,6 +97,14 @@ export class CloudSyncService {
     if (restored) {
       this.store.switchAccount(restored, { migrateGuest: true })
       this.attach(restored)
+      // 刷新/切场景恢复会话时，后台验证一次 token 把状态从「离线恢复」变成「已登录」；
+      // 网页端也要做，否则退出联机房间回到主菜单后角标会一直显示离线账号。
+      queueMicrotask(() => {
+        void this.verifyIdentity().finally(() => {
+          this.notifyConnection()
+          void this.syncGate?.trigger()
+        })
+      })
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('online', this.resume)
@@ -121,14 +140,22 @@ export class CloudSyncService {
     await this.auth.register(username, password)
     this.persistAccount(username)
     this.enterAccount(username, true)
-    if (isNativeClient()) await this.verifyIdentity()
+    this.notifyConnection()
+    if (isNativeClient()) {
+      await this.verifyIdentity()
+      this.notifyConnection()
+    }
   }
 
   async login(username: string, password: string): Promise<void> {
     await this.auth.login(username, password)
     this.persistAccount(username)
     this.enterAccount(username, true)
-    if (isNativeClient()) await this.verifyIdentity()
+    this.notifyConnection()
+    if (isNativeClient()) {
+      await this.verifyIdentity()
+      this.notifyConnection()
+    }
   }
 
   logout(): void {
@@ -143,6 +170,7 @@ export class CloudSyncService {
     // 上一个账号已经 claim 过的 anon_id（否则排行榜会把成绩记到旧账号）。
     clearAnonId(this.storage)
     this.store.switchAccount(null)
+    this.notifyConnection()
   }
 
   /**
@@ -173,6 +201,10 @@ export class CloudSyncService {
     if (!this.coordinator) return { kind: 'offline', message: '未登录' }
     if (!this.auth.isLoggedIn) return { kind: 'offline', message: '需要重新登录；本地进度可继续游玩' }
     const result = await this.syncGate?.trigger(true)
+    if (result && result.kind !== 'offline' && this.auth.isLoggedIn) {
+      this.auth.markOnline()
+      this.notifyConnection()
+    }
     return result ?? { kind: 'busy' }
   }
 
@@ -198,8 +230,9 @@ export class CloudSyncService {
       await flushLocalData()
       this.verified = true
       this.auth.markOnline()
+      this.notifyConnection()
       return true
-    } catch { this.verified = false; this.auth.markOffline(); return false }
+    } catch { this.verified = false; this.auth.markOffline(); this.notifyConnection(); return false }
   }
 
   /**

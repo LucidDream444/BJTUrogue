@@ -26,6 +26,8 @@ export class CoopLobbyScene extends Phaser.Scene {
   private roomCode = ''
   private inputDraft = ''
   private hostConfig: { seed: number; difficulty: 'easy' | 'normal' | 'hard' } | null = null
+  private hostSeed: number | null = null
+  private launching = false
   private transport: CoopTransport | null = null
   private runtime: CoopRuntime | null = null
   private errorMsg = ''
@@ -42,6 +44,8 @@ export class CoopLobbyScene extends Phaser.Scene {
     this.roomCode = ''
     this.inputDraft = ''
     this.hostConfig = null
+    this.hostSeed = null
+    this.launching = false
     this.errorMsg = ''
   }
 
@@ -107,7 +111,7 @@ export class CoopLobbyScene extends Phaser.Scene {
       this.mode = 'guest-input'
       this.redraw()
     })
-    const backBtn = this.button(cx, 320, '返回菜单', () => this.scene.start('MainMenu'))
+    const backBtn = this.button(cx, 320, '返回菜单', () => this.scene.start('MainMenu', { store: this.lobbyData.store }))
     this.root.add([hostBtn, guestBtn, backBtn])
   }
 
@@ -134,7 +138,13 @@ export class CoopLobbyScene extends Phaser.Scene {
         .setOrigin(0.5),
     )
     const status =
-      this.mode === 'ready' ? '对方已加入，可以开始' : this.mode === 'waiting' ? '等待对方加入…' : '正在连接…'
+      this.mode === 'ready'
+        ? this.role === 'host'
+          ? '对方已加入，可以开始'
+          : '对方已就绪，等待房主开始…'
+        : this.mode === 'waiting'
+          ? '等待对方加入…'
+          : '正在连接…'
     this.root.add(
       this.add
         .text(cx, 300, status, {
@@ -144,7 +154,7 @@ export class CoopLobbyScene extends Phaser.Scene {
         })
         .setOrigin(0.5),
     )
-    if (this.mode === 'ready') {
+    if (this.mode === 'ready' && this.role === 'host') {
       this.root.add(this.button(cx, 370, '开始闯关', () => this.launchBattle()))
     }
     this.root.add(this.button(cx, 430, '取消', () => this.cancelRoom()))
@@ -195,8 +205,8 @@ export class CoopLobbyScene extends Phaser.Scene {
         .setOrigin(0.5),
     )
     this.root.add(this.button(cx, 320, '返回', () => {
-      this.mode = 'menu'
-      this.redraw()
+      this.cancelRoom()
+      this.scene.start('MainMenu', { store: this.lobbyData.store })
     }))
   }
 
@@ -270,12 +280,24 @@ export class CoopLobbyScene extends Phaser.Scene {
       this.redraw()
       return
     }
+    if (m.type === 'start' && role === 'guest') {
+      this.launchBattle()
+      return
+    }
+    if (m.type === 'peer_left') {
+      if (this.mode === 'ready' || this.mode === 'waiting') {
+        this.errorMsg = role === 'host' ? '访客已离开房间，请重新创建房间' : '房主已断开连接'
+        this.mode = 'error'
+        this.redraw()
+      }
+      return
+    }
     if (m.type === 'peer_joined') {
       if (role === 'host') {
         this.mode = 'ready'
         // 房主把本局配置推给访客，让双方进同一个世界。
         const difficulty = this.lobbyData.difficulty ?? 'normal'
-        const seed = this.lobbyData.seed ?? (Math.floor(Math.random() * 0x7fffffff) >>> 0)
+        const seed = this.lobbyData.seed ?? (this.hostSeed ??= Math.floor(Math.random() * 0x7fffffff) >>> 0)
         this.transport?.send({
           type: 'config',
           seed,
@@ -314,17 +336,30 @@ export class CoopLobbyScene extends Phaser.Scene {
   }
 
   private launchBattle(): void {
+    if (this.launching) return
+    this.launching = true
     const difficulty = this.role === 'host' ? (this.lobbyData.difficulty ?? 'normal') : (this.hostConfig?.difficulty ?? 'normal')
-    const seed = this.role === 'host' ? (this.lobbyData.seed ?? (Math.floor(Math.random() * 0x7fffffff) >>> 0)) : (this.hostConfig?.seed ?? 0)
-    this.scene.start('battle', {
-      difficulty,
-      characterId: this.lobbyData.characterId,
-      seed,
-      mode: 'campaign',
-      store: this.lobbyData.store,
-      coopRole: this.role,
-      roomCode: this.roomCode,
-      coopPlayerCount: 2,
-    })
+    const seed = this.role === 'host'
+      ? (this.lobbyData.seed ?? (this.hostSeed ??= Math.floor(Math.random() * 0x7fffffff) >>> 0))
+      : (this.hostConfig?.seed ?? 0)
+    const start = () => {
+      this.scene.start('battle', {
+        difficulty,
+        characterId: this.lobbyData.characterId,
+        seed,
+        mode: 'campaign',
+        store: this.lobbyData.store,
+        coopRole: this.role,
+        roomCode: this.roomCode,
+        coopPlayerCount: 2,
+      })
+    }
+    if (this.role === 'host') {
+      // 通知访客一起开局，留一小段时间让消息发出去再切场景。
+      this.transport?.send({ type: 'start' })
+      this.time.delayedCall(80, start)
+    } else {
+      start()
+    }
   }
 }

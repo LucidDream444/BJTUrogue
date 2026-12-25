@@ -217,12 +217,13 @@ export class RadialProjectiles {
 
   step(
     nowMs: number,
-    target: ProjectileTarget | null,
+    target: ProjectileTarget | readonly ProjectileTarget[] | null,
     ownerAlive: (id: number) => boolean,
     canTravel: (x0: number, y0: number, x1: number, y1: number, radius: number) => boolean,
-    hit: (shot: RadialShot) => void,
+    hit: (shot: RadialShot, victim?: ProjectileTarget) => void,
     fields: readonly VortexSnapshot[] = [],
   ): void {
+    const targets = target === null ? [] : Array.isArray(target) ? target : [target]
     for (const shot of this.shots) {
       if (!shot.active) continue
       if (!ownerAlive(shot.ownerId)) {
@@ -298,9 +299,13 @@ export class RadialProjectiles {
         shot.y = y0
         continue
       }
-      if (target?.alive && intersectsTarget(x0, y0, shot.x, shot.y, target, shot.radius)) {
+      const victim = targets.find(
+        (candidate) =>
+          candidate.alive && intersectsTarget(x0, y0, shot.x, shot.y, candidate, shot.radius),
+      )
+      if (victim) {
         shot.active = false
-        hit(shot)
+        hit(shot, victim)
       }
     }
     if (this.pendingSplits.length) {

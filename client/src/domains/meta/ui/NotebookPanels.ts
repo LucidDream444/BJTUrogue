@@ -189,27 +189,29 @@ export function buildNotebookSettings(
   ui.art('campus-tower', 145, 690, 255, 262).setAlpha(.5).setAngle(-7)
   ui.art('campus-photo', 420, 746, 370, 150).setAlpha(.5).setAngle(7)
   ui.ticket(236, 757, '校园 · 声音 · 记忆', 'MAKE YOURSELF AT HOME', -10, 244)
-  ui.label(781, 232, '声音与显示', 27, A.paper, undefined, true)
-  ui.label(781, 275, 'PREFERENCES  /  02', 12, A.muted).setLetterSpacing(3)
-  const bgm = volumeControl(ui, 800, 366, '音乐音量', () => store.profile.settings.bgmVolume, v => store.setSettings({ bgmVolume: v }))
-  const sfx = volumeControl(ui, 800, 474, '音效音量', () => store.profile.settings.sfxVolume, v => store.setSettings({ sfxVolume: v }))
-  ui.rule(780, 525, 700)
-  ui.compass(790, 565, 7)
-  ui.label(816, 549, '显示模式', 24, A.paper, undefined, true)
-  const windowed = ui.button(1160, 568, 170, 45, '窗口模式', () => onDisplayMode('windowed'))
-  const fullscreen = ui.button(1350, 568, 170, 45, '全屏模式', () => onDisplayMode('fullscreen'))
-  const mode = ui.label(816, 613, '', 16, A.muted)
-  ui.rule(780, 651, 700)
-  ui.button(1110, 685, 660, 46, '按键设置 / 查看操作说明                         ›', () => onKeys?.(), false, !onKeys)
-  ui.label(816, 712, 'BOSS 技能音效', 17, A.paper)
-  const sfxOn = ui.button(1200, 722, 140, 28, '开启', () => { store.setSettings({ bossSkillSfx: true }); refresh() })
-  const sfxOff = ui.button(1360, 722, 140, 28, '关闭', () => { store.setSettings({ bossSkillSfx: false }); refresh() })
-  ui.button(925, 766, 290, 58, '恢复默认设置', () => { const defaults = createDefaultProfile().settings; store.setSettings({ bgmVolume: defaults.bgmVolume, sfxVolume: defaults.sfxVolume, bossSkillSfx: defaults.bossSkillSfx }); refresh() })
-  ui.button(1270, 766, 340, 58, '保存设置', () => {
+  ui.label(781, 200, '声音与显示', 27, A.paper, undefined, true)
+  ui.label(781, 243, 'PREFERENCES  /  02', 12, A.muted).setLetterSpacing(3)
+  const bgm = volumeControl(ui, 800, 330, '音乐音量', () => store.profile.settings.bgmVolume, v => store.setSettings({ bgmVolume: v }))
+  const sfx = volumeControl(ui, 800, 430, '音效音量', () => store.profile.settings.sfxVolume, v => store.setSettings({ sfxVolume: v }))
+  ui.rule(780, 482, 700)
+  ui.compass(790, 520, 7)
+  ui.label(816, 505, '显示模式', 24, A.paper, undefined, true)
+  const windowed = ui.button(1160, 526, 170, 44, '窗口模式', () => onDisplayMode('windowed'))
+  const fullscreen = ui.button(1350, 526, 170, 44, '全屏模式', () => onDisplayMode('fullscreen'))
+  const mode = ui.label(816, 558, '', 15, A.muted)
+  ui.rule(780, 590, 700)
+  ui.compass(790, 623, 7)
+  ui.label(816, 610, 'BOSS 技能音效', 20, A.paper, undefined, true)
+  const sfxOn = ui.button(1190, 622, 150, 42, '开启', () => { store.setSettings({ bossSkillSfx: true }); refresh() })
+  const sfxOff = ui.button(1360, 622, 150, 42, '关闭', () => { store.setSettings({ bossSkillSfx: false }); refresh() })
+  ui.label(816, 644, '开启后首领释放技能时播放专属音效', 12, A.muted)
+  ui.button(1110, 688, 660, 44, '按键设置 / 查看操作说明                         ›', () => onKeys?.(), false, !onKeys)
+  ui.button(930, 768, 280, 52, '恢复默认设置', () => { const defaults = createDefaultProfile().settings; store.setSettings({ bgmVolume: defaults.bgmVolume, sfxVolume: defaults.sfxVolume, bossSkillSfx: defaults.bossSkillSfx }); refresh() })
+  ui.button(1285, 768, 330, 52, '保存设置', () => {
     const ok = store.save()
     mode.setText(ok ? '设置已保存' : '保存失败，请重试').setColor(ok ? A.energy : A.warning)
   }, true)
-  ui.label(784, 810, '音量即时生效并自动保存  /  拖动滑杆或使用 − / + 微调', 13, A.muted)
+  ui.label(784, 812, '音量即时生效并自动保存  /  拖动滑杆或使用 − / + 微调', 13, A.muted)
   const refresh = (): void => {
     bgm(); sfx()
     const full = store.profile.settings.displayMode === 'fullscreen'
@@ -333,11 +335,13 @@ export function buildNotebookRunSetup(
   DIFFICULTY_ORDER.forEach((difficulty, i) => {
     ui.button(1128 + i * 132, 681, 120, 44, DIFFICULTY_LABELS[difficulty], () => onDifficulty(difficulty), profile.selected.difficulty === difficulty)
   })
-  ui.label(486, 739, `出战 / ${characterById(profile.selected.characterId)?.name ?? '—'}`, 28, A.paper, undefined, true)
-  ui.label(486, 781, `难度 / ${DIFFICULTY_LABELS[profile.selected.difficulty]}     ·     选择会自动保存`, 20, A.muted)
-  ui.button(1260, 745, 380, 52, '开始闯关', onStart, true)
-  ui.button(1260, 806, 380, 46, '联机 · 2 人合作', onCoop)
-  ui.button(865, 738, 240, 48, '查看角色升级', onUpgrade)
+  // 角色卡占 y345..690、种子面板占 x92..452：两行状态放在卡片下方，
+  // 「查看角色升级」放在中间空档（x830..1050），与左侧文字和右侧开始按钮各留出间距。
+  ui.label(486, 706, `出战 / ${characterById(profile.selected.characterId)?.name ?? '—'}`, 28, A.paper, 300, true)
+  ui.label(486, 746, `难度 / ${DIFFICULTY_LABELS[profile.selected.difficulty]}     ·     选择会自动保存`, 20, A.muted, 320)
+  ui.button(940, 738, 220, 48, '查看角色升级', onUpgrade)
+  ui.button(1270, 752, 400, 56, '开始闯关', onStart, true)
+  ui.button(1270, 812, 400, 42, '联机 · 2 人合作', onCoop)
 
   // 本局种子：**开局之前**就能看到、能指定。放在开始按钮左侧那一行空白里，
   // 不跟战斗 HUD 抢地方 —— 玩家在这里确认/修改完再出发。
@@ -379,21 +383,21 @@ export function buildNotebookModePick(
   ui.image(ARCHIVE_ART.grimoire, 420, 450, 215, 265)
   ui.orbit(420, 590, 158)
   ui.label(420, 662, '两条路，同一座校园。', A.size.heading, A.paper, undefined, true).setOrigin(0.5)
-  ui.panel(760, 247, 690, 474, 0.86)
-  ui.label(814, 298, '选择冒险方式', 38, A.paper, undefined, true)
+  ui.panel(760, 230, 690, 560, 0.86)
+  ui.label(814, 285, '选择冒险方式', 38, A.paper, undefined, true)
   ui.label(
     814,
-    365,
+    345,
     '剧情模式：三层校园闯关，适合熟悉流程。\nBOSSRUSH：八层首领连战，难度集中在首领。\n联机：房主建房、访客凭码加入，2 人合作。',
     A.size.body,
     A.muted,
     565,
   )
-  ui.rule(814, 474, 580)
-  ui.button(957, 648, 280, 68, '剧情模式 · 三层闯关', onCampaign, true)
-  ui.button(1271, 648, 230, 52, 'BOSSRUSH · 八层连战', onBossRush)
-  ui.button(1271, 704, 230, 30, '联机 · 2 人合作', onCoop)
-  ui.button(957, 704, 280, 30, '返回出发准备', onCancel)
+  ui.rule(814, 470, 580)
+  ui.button(1105, 540, 560, 58, '剧情模式 · 三层闯关', onCampaign, true)
+  ui.button(1105, 612, 560, 58, 'BOSSRUSH · 八层连战', onBossRush)
+  ui.button(960, 710, 270, 52, '联机 · 2 人合作', onCoop)
+  ui.button(1245, 710, 270, 52, '返回出发准备', onCancel)
 }
 
 export function buildNotebookQuit(

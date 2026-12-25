@@ -18,7 +18,7 @@
 - 网页版测试：[8080](http://82.157.132.139:8080/) / [HTTPS](https://www.xyxy123.cn/rogue/)
 - 下载页：[8090](http://82.157.132.139:8090/)
 - 最新版本与更新说明：[GitHub Releases](https://github.com/LucidDream444/BJTUrogue/releases)
-- 当前发布版本：[`v0.2.2`](https://github.com/LucidDream444/BJTUrogue/releases/tag/v0.2.2)
+- 当前发布版本：[`v0.2.3`](https://github.com/LucidDream444/BJTUrogue/releases/tag/v0.2.3)
 - 客户端覆盖安装可保留本地进度；卸载或清除应用数据前请先导出备份。
 
 ### 进度与账号

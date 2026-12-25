@@ -19,6 +19,13 @@ export interface CoopPose {
   hp?: number
   maxHp?: number
   layer?: number
+  aimX?: number
+  aimY?: number
+  characterId?: string
+  weaponId?: string
+  firing?: boolean
+  moving?: boolean
+  alive?: boolean
 }
 
 /** 自己这一帧要同步出去的状态。 */
@@ -32,6 +39,12 @@ export interface CoopOwnState {
   firing?: boolean
   /** 当前楼层（换层同步用）。 */
   layer?: number
+  aimX?: number
+  aimY?: number
+  characterId?: string
+  weaponId?: string
+  moving?: boolean
+  alive?: boolean
 }
 
 export class CoopRuntime {
@@ -65,9 +78,37 @@ export class CoopRuntime {
   onMessage(m: CoopMessage): void {
     this.link.onMessage(m)
     if (m.type === 'snapshot') {
-      this._remote = { x: m.x, y: m.y, facingRad: m.facingRad, hp: m.hp, maxHp: m.maxHp, layer: m.layer }
+      this._remote = {
+        x: m.x,
+        y: m.y,
+        facingRad: m.facingRad,
+        hp: m.hp,
+        maxHp: m.maxHp,
+        layer: m.layer,
+        aimX: m.aimX,
+        aimY: m.aimY,
+        characterId: m.characterId,
+        weaponId: m.weaponId,
+        firing: m.firing,
+        moving: m.moving,
+        alive: m.alive,
+      }
     } else if (m.type === 'input') {
-      this._remote = { x: m.x, y: m.y, facingRad: m.facingRad, layer: m.layer }
+      this._remote = {
+        x: m.x,
+        y: m.y,
+        facingRad: m.facingRad,
+        layer: m.layer,
+        aimX: m.aimX,
+        aimY: m.aimY,
+        characterId: m.characterId,
+        weaponId: m.weaponId,
+        firing: m.firing,
+        moving: m.moving,
+        alive: m.alive,
+        hp: m.hp,
+        maxHp: m.maxHp,
+      }
     } else if (m.type === 'peer_left' || m.type === 'error') {
       // 对方掉线 / 链路关闭：清掉对方的旧位置，不再渲染幽灵。
       this._remote = null
@@ -93,6 +134,13 @@ export class CoopRuntime {
           hp: own.hp,
           maxHp: own.maxHp,
           layer: own.layer,
+          ...(own.aimX !== undefined ? { aimX: own.aimX } : {}),
+          ...(own.aimY !== undefined ? { aimY: own.aimY } : {}),
+          ...(own.characterId !== undefined ? { characterId: own.characterId } : {}),
+          ...(own.weaponId !== undefined ? { weaponId: own.weaponId } : {}),
+          ...(own.firing !== undefined ? { firing: own.firing } : {}),
+          ...(own.moving !== undefined ? { moving: own.moving } : {}),
+          ...(own.alive !== undefined ? { alive: own.alive } : {}),
         })
       } else {
         this.send({
@@ -105,6 +153,12 @@ export class CoopRuntime {
           hp: own.hp,
           maxHp: own.maxHp,
           layer: own.layer,
+          ...(own.aimX !== undefined ? { aimX: own.aimX } : {}),
+          ...(own.aimY !== undefined ? { aimY: own.aimY } : {}),
+          ...(own.characterId !== undefined ? { characterId: own.characterId } : {}),
+          ...(own.weaponId !== undefined ? { weaponId: own.weaponId } : {}),
+          ...(own.moving !== undefined ? { moving: own.moving } : {}),
+          ...(own.alive !== undefined ? { alive: own.alive } : {}),
         })
       }
     }

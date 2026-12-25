@@ -9,6 +9,7 @@ import type { HitResult, TickTarget } from '@/core/actor/damage'
 import type { CombatConfig } from './config'
 import type { CombatEvents } from './events'
 import type { EffectTargetPort, WeaponTarget } from './WeaponMechanics'
+import type { EnemySnap } from '@/domains/coop/protocol'
 export interface PlayerPort {
   model: TickTarget
   /**
@@ -257,24 +258,20 @@ export class EnemyBridge implements BulletContactPort {
    * 抓当前活敌的权威快照（供联机房主广播）。返回普通对象，不暴露 EnemySystem 内部；
    * 字段与 `domains/coop` 的 `EnemySnap` 对齐。
    */
-  enemySnapshots(): {
-    id: number
-    kind: EnemyKind
-    x: number
-    y: number
-    hp: number
-    maxHp: number
-    gen: number
-  }[] {
-    return this.system.liveEnemies.map((entry) => ({
-      id: entry.model.id,
-      kind: entry.model.enemyKind,
-      x: entry.view.x,
-      y: entry.view.y,
-      hp: entry.model.hp,
-      maxHp: entry.model.maxHp,
-      gen: entry.model.gen,
-    }))
+  enemySnapshots(): EnemySnap[] {
+    return this.system.coopSnapshots()
+  }
+  /** 访客侧按房主权威敌人快照结算接触伤害（每帧累计的每跳伤害之和）。 */
+  guestContactDamageAt(x: number, y: number, radius: number): number {
+    return this.system.coopContactDamageAt(x, y, radius)
+  }
+  /** 联机：额外玩家目标（访客），敌人会一起追击/攻击/结算接触伤害。 */
+  setExtraPlayers(provider: (() => import('@/domains/enemies/EnemySystem').PlayerView[]) | null): void {
+    this.system.setExtraPlayers(provider)
+  }
+  /** 联机：敌方弹幕快照（供访客渲染）。 */
+  enemyShots(): { id: number; x: number; y: number; radius: number; color?: number }[] {
+    return this.system.coopEnemyShots()
   }
   touchPlayer(enemy: Phaser.GameObjects.GameObject): void {
     this.system.playerContact(enemy)

@@ -72,6 +72,12 @@ export class CoopTransport {
     if (this.socket) {
       const s = this.socket
       this.socket = null
+      // 主动断开不回调 onClose：场景切走/开战斗时会主动关大厅连接，
+      // 否则异步 onclose 会把已销毁的大厅再画一遍或误报“对方断开”。
+      s.onopen = null
+      s.onmessage = null
+      s.onclose = null
+      s.onerror = null
       s.close()
     }
   }

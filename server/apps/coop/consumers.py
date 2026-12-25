@@ -29,11 +29,6 @@ def _room_exists(code: str) -> bool:
     return CoopRoom.objects.filter(code=code).exists()
 
 
-@database_sync_to_async
-def _delete_room(code: str) -> None:
-    CoopRoom.objects.filter(code=code).delete()
-
-
 class CoopConsumer(AsyncJsonWebsocketConsumer):
     room_code: str | None = None
     role: str | None = None
@@ -98,15 +93,12 @@ class CoopConsumer(AsyncJsonWebsocketConsumer):
                 peer = room[other_role]
                 if room["host"] is None and room["guest"] is None:
                     _registry.pop(self.room_code, None)
-                    room_closed = True
-                else:
-                    room_closed = False
             else:
                 peer = None
-                room_closed = False
-        if room_closed:
-            # 双方都断开了，清掉房间记录，避免越积越多。
-            await _delete_room(self.room_code)
+        # 双方都断开时只清内存里的配对，不立刻删库里的房间记录：
+        # 大厅 -> 战斗场景切换会先断开旧 WebSocket 再连新 WebSocket，
+        # 立刻删房间会让新连接收到 room_not_found。过期房间由 CoopService
+        # 在建房时按时间懒清理。
         if peer is not None:
             await self.channel_layer.send(peer, {"type": "coop.peer_left"})
 

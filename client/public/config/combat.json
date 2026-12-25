@@ -32,8 +32,8 @@
     "drive": 1.8
   },
   "player": {
-    "acceleration": 1500,
-    "deceleration": 2000,
+    "acceleration": 8000,
+    "deceleration": 10000,
     "hurtMs": 450,
     "attackPoseMs": 220,
     "spawnGraceMs": 1200,

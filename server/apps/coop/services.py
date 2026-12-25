@@ -1,5 +1,8 @@
 """联机房间业务逻辑：建房、加入、房码生成。"""
 import secrets
+from datetime import timedelta
+
+from django.utils import timezone
 
 from django.db import IntegrityError, transaction
 
@@ -26,6 +29,10 @@ class CoopService:
     @staticmethod
     def create() -> CoopRoom:
         """建房：生成一个不重复的房码。碰撞时重试，绝不覆盖已有房间。"""
+        # 懒清理超过 6 小时的旧房间，避免断线保持重连期间不删库导致表无限增长。
+        CoopRoom.objects.filter(
+            created_at__lt=timezone.now() - timedelta(hours=6)
+        ).delete()
         for _ in range(16):
             code = CoopService._mint_code()
             try:

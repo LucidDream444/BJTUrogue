@@ -30,6 +30,21 @@ type Art = (typeof D1_ART)[number]
  * 0.5 后尺寸与原来的持枪动画接近。枪口计算也用同一个系数。
  */
 const HELD_WEAPON_SCALE = 0.5
+/** 联机对端玩家的视觉状态（房主渲染访客 / 访客渲染房主）。 */
+export interface RemotePlayerVisualState {
+  x: number
+  y: number
+  aimX: number
+  aimY: number
+  moving: boolean
+  firing: boolean
+  alive: boolean
+  hp?: number
+  maxHp?: number
+  characterId?: string
+  weaponId?: string
+  dtMs: number
+}
 export const PLAYER_ART = {
   pulseRun: D1_ART.find((a) => a.group === 'pulse_run')!,
   pulseShoot: D1_ART.find((a) => a.group === 'pulse_shoot')!,
@@ -77,6 +92,14 @@ export class Player {
   /** 触摸摇杆输出；null = 继续读键盘。 */
   private touchMove: MovementVector | null = null
   private isYichuan = false
+  // ---- 联机远端表现（本地玩家不走这些字段） ----
+  private remoteCharacterId: string | undefined
+  private remoteWeaponId: string | undefined
+  private remoteWasDead = false
+  private remoteHidden = false
+  private remoteHasPosition = false
+  private remotePrevX = 0
+  private remotePrevY = 0
 
 
   private castAt = -Infinity
@@ -180,6 +203,10 @@ export class Player {
   }
   get weaponId(): WeaponDef['id'] {
     return this.weaponIdValue
+  }
+  /** 当前瞄准的世界坐标（联机快照 / 对端表现用）。 */
+  get aimPosition(): { x: number; y: number } {
+    return { x: this.aimX, y: this.aimY }
   }
 
   setWeapon(weapon: WeaponDef): void {
@@ -373,6 +400,102 @@ export class Player {
       this.aimBandValue,
     )
   }
+  /**
+   * 远端玩家同步：用对端发来的状态驱动**同一套**角色 / 动画 / 持枪渲染。
+   * 不结算伤害、不发总线事件；只改表现状态。
+   */
+  syncRemote(state: RemotePlayerVisualState): void {
+    if (state.characterId !== undefined && state.characterId !== this.remoteCharacterId) {
+      this.remoteCharacterId = state.characterId
+      this.setCharacter(state.characterId)
+      if (this.remoteHidden) this.hideRemoteVisuals()
+    }
+    if (state.weaponId !== undefined && state.weaponId !== this.remoteWeaponId) {
+      this.remoteWeaponId = state.weaponId
+      const weapon = this.cfg.weapons.find((w) => w.id === state.weaponId)
+      if (weapon) this.setWeapon(weapon)
+    }
+    const x = Number.isFinite(state.x) ? state.x : this.x
+    const y = Number.isFinite(state.y) ? state.y : this.y
+    this.body.reset(x, y)
+    this.aimX = Number.isFinite(state.aimX) ? state.aimX : this.aimX
+    this.aimY = Number.isFinite(state.aimY) ? state.aimY : this.aimY
+    // 与 `aim()` 同一套朝向死区与瞄准带公式。
+    const offset = this.aimX - this.x
+    if (Math.abs(offset) > this.cfg.player.facingDeadzonePx) this.facingLeft = offset < 0
+    this.aimBandValue = aimBand(
+      this.cfg.aimArt,
+      offset,
+      this.aimY - (this.feetY - this.cfg.aimArt.aimOriginOffsetY * this.cfg.player.visualScale),
+      this.aimBandValue,
+    )
+    const alive = state.alive
+    this.moving = state.moving && alive
+    if (this.moving) {
+      const dtMs = Number.isFinite(state.dtMs) ? Math.max(0, state.dtMs) : 0
+      const speed = this.model.stats.speed
+      const speedFactor = Number.isFinite(speed) && speed > 0 ? speed / 260 : 1
+      this.runAnimationMs += dtMs * speedFactor
+      if (this.remoteHasPosition)
+        this.gooseFacing = gooseDirection(x - this.remotePrevX, y - this.remotePrevY, this.gooseFacing)
+    } else {
+      this.runAnimationMs = 0
+    }
+    this.remotePrevX = x
+    this.remotePrevY = y
+    this.remoteHasPosition = true
+    this.model.alive = alive
+    if (state.hp !== undefined && Number.isFinite(state.hp)) this.model.hp = Math.max(0, state.hp)
+    if (
+      state.maxHp !== undefined &&
+      Number.isFinite(state.maxHp) &&
+      state.maxHp > 0 &&
+      state.maxHp !== this.model.stats.maxHp
+    )
+      this.model.stats = { ...this.model.stats, maxHp: state.maxHp }
+    if (!alive) {
+      if (!this.remoteWasDead) {
+        this.remoteWasDead = true
+        this.deathAtMs = this.clock.realNowMs
+      }
+      this.moving = false
+      this.runAnimationMs = 0
+    } else {
+      this.remoteWasDead = false
+    }
+    if (state.firing && alive) {
+      this.model.attackUntilMs = this.clock.nowMs + Math.max(80, this.attackPoseMsValue)
+    } else {
+      this.model.attackUntilMs = 0
+    }
+    this.model.hurtUntilMs = 0
+    this.draw()
+  }
+
+  /** 显隐远端玩家（对端未上线 / 掉线时隐藏全部图层）。 */
+  setRemoteVisible(visible: boolean): void {
+    this.remoteHidden = !visible
+    if (!visible) {
+      this.hideRemoteVisuals()
+      return
+    }
+    this.sprite.setVisible(true)
+    this.shadow.setVisible(true)
+    if (this.goose) this.goose.neck.setVisible(true)
+    // weaponSprite / 大鹅的枪与礼帽 / 小红果的枪由下一次 draw() 按当前状态决定显隐。
+  }
+
+  private hideRemoteVisuals(): void {
+    this.sprite.setVisible(false)
+    this.weaponSprite.setVisible(false)
+    this.shadow.setVisible(false)
+    if (this.goose) {
+      this.goose.neck.setVisible(false)
+      this.goose.gun.setVisible(false)
+      this.goose.hat.setVisible(false)
+    }
+    this.redBerry?.gun.setVisible(false)
+  }
   /** Body layers for a cosmetic boss snapshot; weapon stays a separately mounted asset. */
   appearanceLayers(): readonly (
     | Phaser.GameObjects.Sprite
@@ -435,6 +558,7 @@ export class Player {
     }
   }
   draw(): void {
+    if (this.remoteHidden) return
     this.model.syncState(this.moving)
     // ★ 新增（2026-11-04，用户「角色一/三走路还是卡」）：**视觉位置与相机同一个像素栅格**。
     //

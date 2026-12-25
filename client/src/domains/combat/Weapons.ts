@@ -23,7 +23,7 @@ import {
   WeaponStatuses,
   type WeaponTarget,
 } from './WeaponMechanics'
-import { WeaponFx } from './WeaponFx'
+import { WeaponFx, type Slash } from './WeaponFx'
 
 interface Projectile {
   slot: AttackSlot
@@ -73,6 +73,7 @@ interface Swing {
   critical: boolean
   talentHitIds: Set<number>
   hit: Set<number>
+  fxSlash: Slash | null
 }
 
 interface BurstState {
@@ -186,6 +187,27 @@ export class Weapons {
       b.angle = Math.atan2(velocity.y, velocity.x)
       b.sprite.setRotation(b.angle)
     }
+  }
+
+  projectileSnapshots(): { id: number; weaponId: string; x: number; y: number; angle: number }[] {
+    const out: { id: number; weaponId: string; x: number; y: number; angle: number }[] = []
+    for (const b of this.bullets) {
+      if (!b.slot.active || b.pending) continue
+      out.push({
+        id: b.slot.id,
+        weaponId: b.weapon.id,
+        x: b.body.center.x,
+        y: b.body.center.y,
+        angle: b.angle,
+      })
+    }
+    return out
+  }
+
+  private playerVelocity(): { x: number; y: number } {
+    const body = (this.player as unknown as { body?: { velocity?: { x: number; y: number } } }).body
+    const v = body?.velocity
+    return v && Number.isFinite(v.x) && Number.isFinite(v.y) ? { x: v.x, y: v.y } : { x: 0, y: 0 }
   }
 
   /**
@@ -413,7 +435,13 @@ export class Weapons {
     b.body.enable = true
     b.body.reset(x, y)
     b.body.updateFromGameObject()
-    b.body.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed)
+    // 只继承沿发射方向的角色速度分量：方向严格等于瞄准朝向，不会被横向移动带偏。
+    const inherited = this.playerVelocity()
+    const dirX = Math.cos(angle)
+    const dirY = Math.sin(angle)
+    const along = inherited.x * dirX + inherited.y * dirY
+    const launchSpeed = Math.max(speed * 0.25, speed + along)
+    b.body.setVelocity(dirX * launchSpeed, dirY * launchSpeed)
   }
 
   private updateMelee(now: number, stats: EffectiveStats, weapon: WeaponDef): void {
@@ -461,12 +489,22 @@ export class Weapons {
       segmentIntervalMs: interval,
       segmentDamageRatio: multi?.damageRatio ?? 1,
       hit: new Set(),
+      fxSlash: null,
     }
-    this.fx.slash(weapon, x, y, angle, weapon.range, weapon.arcDeg, swingMs)
+    const slashFx = this.fx.slash(weapon, x, y, angle, weapon.range, weapon.arcDeg, swingMs)
+    this.swing.fxSlash = slashFx
     this.applySwing(now, this.swing)
   }
 
   private applySwing(now: number, swing: Swing): void {
+    const px = this.player.x
+    const py = this.player.feetY
+    swing.x = px
+    swing.y = py
+    if (swing.fxSlash) {
+      swing.fxSlash.x = px
+      swing.fxSlash.y = py
+    }
     const weapon = swing.weapon
     if (weapon.mode === 'melee' || this.trait(weapon, 'destroyShot'))
       this.port.destroyShotsInArc(

@@ -54,7 +54,7 @@ interface Beam {
   life: number
   seed: number
 }
-interface Slash {
+export interface Slash {
   kind: FxKind
   x: number
   y: number
@@ -190,9 +190,9 @@ export class WeaponFx {
     })
   }
   /** 近战挥砍：一段随时间扩张、淡出的扇形弧线。 */
-  slash(w: WeaponDef, x: number, y: number, angle: number, range: number, arcDeg: number, life: number): void {
+  slash(w: WeaponDef, x: number, y: number, angle: number, range: number, arcDeg: number, life: number): Slash {
     if (this.slashes.length >= 24) this.slashes.shift()
-    this.slashes.push({
+    const slash: Slash = {
       kind: fxKindOf(w),
       x,
       y,
@@ -201,7 +201,9 @@ export class WeaponFx {
       arcDeg,
       born: this.clock.nowMs,
       life: Math.max(60, life),
-    })
+    }
+    this.slashes.push(slash)
+    return slash
   }
   private burst(b: Burst): void {
     if (this.bursts.length >= (this.mobile ? Math.min(this.cfg.maxBursts, 24) : this.cfg.maxBursts))

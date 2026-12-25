@@ -176,6 +176,7 @@ export function mountCloudAuthOverlay(
   }
 
   const stopSyncResults = cloud.subscribe(showSyncResult)
+  const stopConnection = cloud.subscribeConnection(() => refresh())
 
   async function run(label: string, fn: () => Promise<void>): Promise<void> {
     status.textContent = `${label}中…`
@@ -244,6 +245,7 @@ export function mountCloudAuthOverlay(
   refresh()
   return () => {
     stopSyncResults()
+    stopConnection()
     conflictPanel?.remove()
     gate.remove()
     badge.remove()

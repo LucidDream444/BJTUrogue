@@ -118,6 +118,7 @@ import { makeVortexCatBrain } from './brains/VortexCatBrain'
 import { ChargeSweep, type ChargeTarget, type SolidHitTime } from './charge/ChargeSweep'
 import { VortexField, type VortexTarget } from './vortex/VortexField'
 import { enemyVortexPull } from './vortex/VortexForces'
+import type { EnemySnap } from '@/domains/coop/protocol'
 
 type EnemyActor = Actor<EnemyState>
 export type Entry = PooledEnemy<EnemyActor>
@@ -305,6 +306,9 @@ export class EnemySystem implements ActorEventSink {
   private readonly bundle: ConfigBundle
   private diffMods: DifficultyModifiers
   private readonly playerOf: PlayerProvider
+  private extraPlayersOf: (() => PlayerView[]) | null = null
+  private readonly navOptions: EnemySystemNavOptions | undefined
+  private readonly extraNavs = new Map<number, FlowField>()
   private readonly patrolOrigins = new Map<number, { x: number; y: number }>()
   private readonly safeSpawn?: EnemySystemNavOptions['safeSpawn']
   private readonly projectileBlocked?: EnemySystemNavOptions['projectileBlocked']
@@ -451,6 +455,7 @@ export class EnemySystem implements ActorEventSink {
     this.radialShots = new RadialProjectiles(opts.bundle.enemies.stage2Boss.projectile)
     this.diffMods = opts.bundle.difficulty.difficulties[opts.difficulty]
     this.playerOf = opts.player
+    this.navOptions = opts.nav
     this.safeSpawn = opts.nav?.safeSpawn
     this.projectileBlocked = opts.nav?.projectileBlocked
     this.solidHitTime = opts.nav?.solidHitTime
@@ -511,19 +516,7 @@ export class EnemySystem implements ActorEventSink {
       (a, b) => this.collidesWithUnits((a as EnemyActor).model.id) && this.collidesWithUnits((b as EnemyActor).model.id),
     )
 
-    this.nav = opts.nav
-      ? new FlowField({
-          originX: opts.nav.originX,
-          originY: opts.nav.originY,
-          cellSize: opts.nav.cellSize,
-          cols: opts.nav.cols,
-          rows: opts.nav.rows,
-          isWalkable: opts.nav.isWalkable,
-          // 玩家跨格子才重建；再叠一个下限，防止他贴着格子边界来回蹭导致每帧重建
-          rebuildIntervalMs: 250,
-          targetSnapRadiusCells: 2,
-        })
-      : null
+    this.nav = this.createFlowField()
 
     this.blank = {
       id: 0,
@@ -550,6 +543,80 @@ export class EnemySystem implements ActorEventSink {
       nav: this.navView(),
       rng: this.rng,
     }
+  }
+
+  private createFlowField(): FlowField | null {
+    const nav = this.navOptions
+    if (!nav) return null
+    return new FlowField({
+      originX: nav.originX,
+      originY: nav.originY,
+      cellSize: nav.cellSize,
+      cols: nav.cols,
+      rows: nav.rows,
+      isWalkable: nav.isWalkable,
+      // 玩家跨格子才重建；再叠一个下限，防止他贴着格子边界来回蹭导致每帧重建
+      rebuildIntervalMs: 250,
+      targetSnapRadiusCells: 2,
+    })
+  }
+
+  /** 联机：注册额外玩家目标（访客），让怪物 AI/弹幕/接触伤害同时作用于两名玩家。 */
+  setExtraPlayers(provider: (() => PlayerView[]) | null): void {
+    this.extraPlayersOf = provider
+  }
+
+  private allPlayers(): PlayerView[] {
+    const out: PlayerView[] = []
+    const primary = this.playerOf()
+    if (primary) out.push(primary)
+    if (this.extraPlayersOf) {
+      for (const extra of this.extraPlayersOf()) {
+        if (!extra) continue
+        if (primary && extra.model.id === primary.model.id) continue
+        out.push(extra)
+      }
+    }
+    return out
+  }
+
+  private alivePlayers(): PlayerView[] {
+    return this.allPlayers().filter((player) => player.alive)
+  }
+
+  private navForPlayer(player: PlayerView): FlowField | null {
+    if (!this.nav) return null
+    const primary = this.playerOf()
+    if (primary && player.model.id === primary.model.id) return this.nav
+    let nav = this.extraNavs.get(player.model.id)
+    if (!nav) {
+      nav = this.createFlowField() ?? undefined
+      if (nav) this.extraNavs.set(player.model.id, nav)
+    }
+    return nav ?? null
+  }
+
+  private nearestPlayerTo(x: number, y: number): PlayerView | null {
+    let best = Infinity
+    let found: PlayerView | null = null
+    for (const player of this.alivePlayers()) {
+      const distance = Math.hypot(player.x - x, player.y - y)
+      if (distance < best) {
+        best = distance
+        found = player
+      }
+    }
+    return found
+  }
+
+  /** 联机：敌方弹幕权威快照（供访客渲染）。 */
+  coopEnemyShots(): { id: number; x: number; y: number; radius: number; color?: number }[] {
+    const out: { id: number; x: number; y: number; radius: number; color?: number }[] = []
+    for (const shot of this.radialShots.shots) {
+      if (!shot.active) continue
+      out.push({ id: shot.id, x: shot.x, y: shot.y, radius: shot.radius, color: shot.color })
+    }
+    return out
   }
 
   // ------------------------------------------------------------ 生命周期
@@ -690,8 +757,8 @@ export class EnemySystem implements ActorEventSink {
       for (const e of this.pool.activeEntries()) this.frameEntries.push(e)
     }
     // A charge has already moved during this physical step, even on catch-up steps.
-    const target = this.playerOf()
-    this.stepCharges(target, nowMs, dtSec)
+    const players = this.allPlayers()
+    this.stepCharges(players, nowMs, dtSec)
     // Follow resolved body travel, including other cats' pull and wall separation.
     // Ignore center changes caused solely by squash/frame dimensions.
     for (const entry of this.frameEntries) {
@@ -707,11 +774,15 @@ export class EnemySystem implements ActorEventSink {
     }
     if (newFrame) {
       this.refreshSnaps()
-      this.stepLiquid(target, nowMs, frameId)
-      this.nav?.update(target?.x ?? 0, target?.y ?? 0, nowMs)
-      this.runAi(target, nowMs)
-      this.stepVortices(target, nowMs, frameId)
-      this.stepRadialShots(target, nowMs)
+      const primary = this.playerOf()
+      this.stepLiquid(primary, nowMs, frameId)
+      for (const player of players) {
+        if (!player.alive) continue
+        this.navForPlayer(player)?.update(player.x, player.y, nowMs)
+      }
+      this.runAi(players, nowMs)
+      this.stepVortices(players, nowMs, frameId)
+      this.stepRadialShots(players, nowMs)
       // 先让到点的尸体分裂（要用它的当前坐标），再刷怪 —— 这样新生的孩子
       // 当帧就能被 `drainSpawns` 取走（受单帧限额约束，多余的顺延）。
       this.stepFlight(nowMs)
@@ -899,6 +970,7 @@ export class EnemySystem implements ActorEventSink {
     this.contacts.clear()
     this.ledger.clear()
     this.frameEntries.length = 0
+    this.extraNavs.clear()
     this.clearLiquid()
   }
 
@@ -934,20 +1006,23 @@ export class EnemySystem implements ActorEventSink {
     }
   }
 
-  private animalTargets(player: PlayerView | null): VortexTarget[] {
+  private animalTargets(players: readonly PlayerView[]): VortexTarget[] {
     const targets: VortexTarget[] = []
     for (const entry of this.frameEntries) {
       if (!entry.model.alive || !entry.view.body.enable) continue
       const center = entry.view.body.center
       targets.push({ id: entry.model.id, spawnSeq: entry.model.spawnSeq, x: center.x, y: center.y, radius: entry.model.stats.radius, alive: true })
     }
-    if (player?.alive) targets.push({ id: player.model.id, spawnSeq: player.model.spawnSeq, x: player.x, y: player.y, radius: player.radius, alive: true })
+    for (const player of players) {
+      if (!player.alive) continue
+      targets.push({ id: player.model.id, spawnSeq: player.model.spawnSeq, x: player.x, y: player.y, radius: player.radius, alive: true })
+    }
     return targets
   }
 
   /** Correct this step's real body before applying any swept attack damage. */
-  private stepCharges(player: PlayerView | null, nowMs: number, dtSec: number): void {
-    const targets: ChargeTarget[] = this.animalTargets(player)
+  private stepCharges(players: readonly PlayerView[], nowMs: number, dtSec: number): void {
+    const targets: ChargeTarget[] = this.animalTargets(players)
     const cfg = this.bundle.enemies.enemies.muscovy.charge
     for (const entry of this.frameEntries) {
       const model = entry.model
@@ -973,7 +1048,8 @@ export class EnemySystem implements ActorEventSink {
       for (const target of sweep.targets) {
         if (!model.alive || !this.chargeRuns.has(model.id)) break
         const request = { sourceId: run.sourceId, hitKey: `charge:${run.sourceId}`, mode: 'instant' as const, sourceKind: 'aoe' as const, amount: Math.round(cfg.damage * this.diffMods.enemyDamage), frameId: this.clock.frameId, nowMs }
-        if (target.id === player?.model.id) this.bus.emit('enemy_attack_requested', { ...request, targetId: target.id, targetSpawnSeq: target.spawnSeq })
+        const hitPlayer = players.find((p) => p.alive && p.model.id === target.id && p.model.spawnSeq === target.spawnSeq)
+        if (hitPlayer) this.bus.emit('enemy_attack_requested', { ...request, targetId: target.id, targetSpawnSeq: target.spawnSeq })
         else {
           const victim = this.byId.get(target.id)?.model
           if (victim?.spawnSeq === target.spawnSeq) victim.takeHit(request)
@@ -1012,9 +1088,10 @@ export class EnemySystem implements ActorEventSink {
     return Math.min(boundary ?? 1, low)
   }
 
-  private stepVortices(player: PlayerView | null, nowMs: number, frameId: number): void {
-    this.vortex.step(nowMs, frameId, this.animalTargets(player), (request) => {
-      if (request.targetId === player?.model.id) this.bus.emit('enemy_attack_requested', request)
+  private stepVortices(players: readonly PlayerView[], nowMs: number, frameId: number): void {
+    this.vortex.step(nowMs, frameId, this.animalTargets(players), (request) => {
+      const hitPlayer = players.find((p) => p.alive && p.model.id === request.targetId && p.model.spawnSeq === request.targetSpawnSeq)
+      if (hitPlayer) this.bus.emit('enemy_attack_requested', request)
       else {
         const target = this.byId.get(request.targetId)?.model
         if (target?.spawnSeq === request.targetSpawnSeq) target.takeHit(request)
@@ -1034,31 +1111,8 @@ export class EnemySystem implements ActorEventSink {
 
   // ------------------------------------------------------------ 每帧 AI
 
-  private runAi(target: PlayerView | null, nowMs: number): void {
+  private runAi(players: readonly PlayerView[], nowMs: number): void {
     this.rebuildHash()
-
-    // 目标快照：brain 拿到的是**快照**，不是活对象（见 core/actor/types.ts 文件头）
-    if (target) {
-      const snap = this.targetSnap ?? (this.targetSnap = { ...this.blank, kind: 'player' })
-      snap.id = target.model.id
-      snap.kind = 'player'
-      snap.x = target.x
-      snap.y = target.y
-      snap.vx = target.vx
-      snap.vy = target.vy
-      snap.radius = target.radius
-      // 当前的 `PlayerView` 只暴露「活着/没活着」，没有血量。brain 也不该关心玩家血量 ——
-      // 一旦它开始关心，就会出现「怪在你残血时更凶」这种玩家察觉不到、平衡也调不动的暗规则。
-      snap.hp = target.alive ? 1 : 0
-      snap.maxHp = 1
-      snap.alive = target.alive
-      snap.state = ''
-      this.ctx.target = snap
-    } else {
-      this.ctx.target = null
-    }
-
-    this.ctx.nav = this.navView()
     this.ctx.nowMs = nowMs
     const dtSec = (nowMs - this.lastAiMs) / 1000
     this.ctx.dtSec = dtSec > 0 && dtSec < 0.5 ? dtSec : 1 / 60
@@ -1093,18 +1147,24 @@ export class EnemySystem implements ActorEventSink {
         ? this.bundle.enemies.stage2Boss.aggroRadius
         : this.defFor(model.enemyKind).aggroRadius
       const distanceFromOrigin =
-        origin && target ? Math.hypot(actor.x - origin.x, actor.y - origin.y) : 0
-      const distanceToPlayer = target
-        ? Math.hypot(actor.x - target.x, actor.y - target.y)
-        : Infinity
+        origin ? Math.hypot(actor.x - origin.x, actor.y - origin.y) : 0
       const activityRadius = this.isStage2Boss(model.id)
         ? this.bundle.enemies.stage2Boss.aggroRadius
         : this.bundle.enemies.enemies.tank.aggroRadius
-      const alertTarget =
-        target && (nowMs < model.skillRallyUntilMs ||
-          distanceFromOrigin <= activityRadius && distanceToPlayer <= alertRadius)
-          ? target
-          : null
+      const inActivityRange = nowMs < model.skillRallyUntilMs || distanceFromOrigin <= activityRadius
+      // 多名玩家时选最近的、且在警戒范围内的那一个（房主与访客都会成为目标）。
+      let alertTarget: PlayerView | null = null
+      let alertDistance = Infinity
+      if (inActivityRange) {
+        for (const candidate of players) {
+          if (!candidate.alive) continue
+          const distance = Math.hypot(actor.x - candidate.x, actor.y - candidate.y)
+          if ((nowMs < model.skillRallyUntilMs || distance <= alertRadius) && distance < alertDistance) {
+            alertDistance = distance
+            alertTarget = candidate
+          }
+        }
+      }
       const isNear = alertTarget
         ? (actor.x - alertTarget.x) * (actor.x - alertTarget.x) +
             (actor.y - alertTarget.y) * (actor.y - alertTarget.y) <=
@@ -1122,7 +1182,25 @@ export class EnemySystem implements ActorEventSink {
       this.selfInfo.speed = model.speedNow(nowMs)
       this.selfInfo.spawnedAtMs = 0
 
-      this.ctx.target = alertTarget ? this.targetSnap : null
+      if (alertTarget) {
+        const snap = this.targetSnap ?? (this.targetSnap = { ...this.blank, kind: 'player' })
+        snap.id = alertTarget.model.id
+        snap.kind = 'player'
+        snap.x = alertTarget.x
+        snap.y = alertTarget.y
+        snap.vx = alertTarget.vx
+        snap.vy = alertTarget.vy
+        snap.radius = alertTarget.radius
+        snap.hp = alertTarget.alive ? 1 : 0
+        snap.maxHp = 1
+        snap.alive = alertTarget.alive
+        snap.state = ''
+        this.ctx.target = snap
+        this.ctx.nav = this.navForPlayer(alertTarget)
+      } else {
+        this.ctx.target = null
+        this.ctx.nav = this.navView()
+      }
       const out = brain(this.ctx)
 
       // **brain 只输出意图**：写回 model，由 `onWorldStep` 的末尾统一交给物理体。
@@ -1164,7 +1242,7 @@ export class EnemySystem implements ActorEventSink {
         model.setState(next as EnemyState, nowMs)
         this.animalStateChanged(entry, previous, nowMs)
       }
-      if (out.attack && !model.skillManualAttacks) this.resolveAttack(entry, out.attack)
+      if (out.attack && !model.skillManualAttacks) this.resolveAttack(entry, out.attack, alertTarget)
 
       ticked++
       if (isNear) near++
@@ -1184,18 +1262,19 @@ export class EnemySystem implements ActorEventSink {
    * 而玩家可能在那 700ms 里已经跑开了 —— 前摇存在的全部意义就是「跑得掉」。
    * 拿 brain 里的旧距离判定，前摇就退化成了一个纯装饰。
    */
-  private stepRadialShots(target: PlayerView | null, nowMs: number): void {
+  private stepRadialShots(players: readonly PlayerView[], nowMs: number): void {
     if (this.clock.paused || this.clock.frozen) return
+    const targets = players.filter((player) => player.alive)
     this.radialShots.step(
       nowMs,
-      target,
+      targets,
       (id) => this.byId.get(id)?.model.alive ?? false,
       (x0, y0, x1, y1, radius) =>
-        this.projectileBlocked
-          ? !this.projectileBlocked(x0, y0, x1, y1, radius)
-          : !this.nav || this.nav.hasLineOfSight(x0, y0, x1, y1),
-      (shot) =>
-        target?.model.takeHit({
+        !this.projectileBlocked
+          ? !this.nav || this.nav.hasLineOfSight(x0, y0, x1, y1)
+          : !this.projectileBlocked(x0, y0, x1, y1, radius),
+      (shot, victim) =>
+        (victim as PlayerView | undefined)?.model.takeHit({
           sourceId: shot.ownerId,
           hitKey: `radial:${shot.id}`,
           mode: 'instant',
@@ -1476,7 +1555,7 @@ export class EnemySystem implements ActorEventSink {
     for (const id of ids) this.weaponHit(id, source, damage, null)
   }
 
-  private resolveAttack(entry: Entry, attack: BrainAttack): void {
+  private resolveAttack(entry: Entry, attack: BrainAttack, preferredTarget?: PlayerView | null): void {
     if (attack.kind === 'spray') {
       const spray = attack as SprayAttack
       const from = entry.view.body.center
@@ -1494,11 +1573,26 @@ export class EnemySystem implements ActorEventSink {
       // ⚠️ **不重新量距离。** 肉盾的下砸要在这一帧重量一次（前摇的意义就是「跑得掉」），
       //    抓取相反：预警到点就锁死、必定扑中。躲的窗口是那 2 秒预警本身，
       //    最后一帧翻盘只会让玩家学不到任何确定的规则。
+      const primary = this.playerOf()
+      if (preferredTarget && primary && preferredTarget.model.id !== primary.model.id) {
+        // 抓取冻结是单玩家机制，不能把房主世界冻住去抓访客；对访客按咬击伤害直接结算。
+        const d = this.derivedGrabber(this.bundle.enemies.enemies.grabber)
+        preferredTarget.model.takeHit({
+          sourceId: entry.model.id,
+          hitKey: `grab-guest:${entry.model.id}:${this.clock.frameId}`,
+          mode: 'instant',
+          amount: d.biteDamage,
+          frameId: this.clock.frameId,
+          nowMs: this.clock.nowMs,
+          sourceKind: 'melee',
+        })
+        return
+      }
       this.startGrab(entry)
       return
     }
     if (attack.kind === 'radial') {
-      if (!this.clock.paused && !this.clock.frozen && this.playerOf()?.alive)
+      if (!this.clock.paused && !this.clock.frozen && this.alivePlayers().length > 0)
         this.radialShots.emit(
           entry.model.id,
           entry.view.body.center.x,
@@ -1508,30 +1602,29 @@ export class EnemySystem implements ActorEventSink {
         )
       return
     }
-    const target = this.playerOf()
-    if (!target || !target.alive) return
-
-    const dx = target.x - entry.view.x
-    const dy = target.y - entry.view.y
-    const reach = attack.radius + target.radius
-    if (dx * dx + dy * dy > reach * reach) return
-
-    target.model.takeHit({
-      sourceId: entry.model.id,
-      hitKey: `attack:${entry.model.id}:${this.clock.frameId}`,
-      mode: 'instant',
-      amount: attack.damage,
-      frameId: this.clock.frameId,
-      nowMs: this.clock.nowMs,
-      // 归到 'aoe'：下砸是一个**范围**判定，不是「贴着打」的接触伤害。
-      // 玩家的减伤/闪避若按 sourceKind 分类，它该和「子弹」「接触」区分开。
-      sourceKind: 'aoe',
-      // 击退**只上报，不执行**：玩家物理体归 D1，D3 不许去推它。
-      // D1 的玩家模型读 `req.knockback` 决定怎么处理（通常是写成 velIntent）。
-      knockback: attack.knockback,
-    })
-
-    this.hooks.onSlam?.(entry.view.x, entry.view.y, attack.radius, attack.hitstopMs ?? 0)
+    let hitAny = false
+    for (const target of this.alivePlayers()) {
+      const dx = target.x - entry.view.x
+      const dy = target.y - entry.view.y
+      const reach = attack.radius + target.radius
+      if (dx * dx + dy * dy > reach * reach) continue
+      target.model.takeHit({
+        sourceId: entry.model.id,
+        hitKey: `attack:${entry.model.id}:${this.clock.frameId}`,
+        mode: 'instant',
+        amount: attack.damage,
+        frameId: this.clock.frameId,
+        nowMs: this.clock.nowMs,
+        // 归到 'aoe'：下砸是一个**范围**判定，不是「贴着打」的接触伤害。
+        // 玩家的减伤/闪避若按 sourceKind 分类，它该和「子弹」「接触」区分开。
+        sourceKind: 'aoe',
+        // 击退**只上报，不执行**：玩家物理体归 D1，D3 不许去推它。
+        // D1 的玩家模型读 `req.knockback` 决定怎么处理（通常是写成 velIntent）。
+        knockback: attack.knockback,
+      })
+      hitAny = true
+    }
+    if (hitAny) this.hooks.onSlam?.(entry.view.x, entry.view.y, attack.radius, attack.hitstopMs ?? 0)
   }
 
   private aiCfgFor(model: EnemyModel) {
@@ -1586,18 +1679,20 @@ export class EnemySystem implements ActorEventSink {
   }
 
   private touchContact(nowMs: number): void {
-    const target = this.playerOf()
-    if (!target?.alive) return
+    const players = this.alivePlayers()
+    if (!players.length) return
     for (const entry of this.frameEntries) {
       if (!entry.model.alive || !entry.view.body.enable) continue
       // Read the post-separation body center, not the AI snapshot from an earlier step.
       const center = entry.view.body.center
-      const dx = target.x - center.x,
-        dy = target.y - center.y
-      // Arcade circle separation can leave a sub-pixel gap; this is numerical slop, not attack range.
-      const reach = entry.model.stats.radius + target.radius + 1
-      if (dx * dx + dy * dy > reach * reach) continue
-      this.registerPlayerContact(entry.model, target, nowMs)
+      for (const target of players) {
+        const dx = target.x - center.x,
+          dy = target.y - center.y
+        // Arcade circle separation can leave a sub-pixel gap; this is numerical slop, not attack range.
+        const reach = entry.model.stats.radius + target.radius + 1
+        if (dx * dx + dy * dy > reach * reach) continue
+        this.registerPlayerContact(entry.model, target, nowMs)
+      }
     }
   }
 
@@ -1787,6 +1882,75 @@ export class EnemySystem implements ActorEventSink {
         vx: view.body.velocity.x, vy: view.body.velocity.y })
     }
     return result
+  }
+
+  /** Host-authoritative presentation snapshots for coop (plain objects, no pooled refs). */
+  coopSnapshots(): EnemySnap[] {
+    if (this.disposed) return []
+    const snaps: EnemySnap[] = []
+    for (const [id, entry] of this.byId) {
+      const model = entry.model
+      const view = entry.view
+      if (!model.alive || !view.body || this.bossAppearances.get(id)?.hidden === true) continue
+      const frame = Number(view.frame?.name)
+      const snap: EnemySnap = {
+        id: model.id,
+        kind: model.enemyKind,
+        x: view.x,
+        y: view.y,
+        hp: model.hp,
+        maxHp: model.maxHp,
+        gen: model.gen,
+        state: model.state,
+        vx: view.body.velocity.x,
+        vy: view.body.velocity.y,
+        flipX: view.flipX,
+        texture: view.texture.key,
+        frame: Number.isFinite(frame) ? frame : 0,
+        scale: view.visualScale,
+        radius: model.stats.radius,
+      }
+      const bossStage =
+        this.bossAppearances.get(id)?.skinBossStage ??
+        this.cloneBossStages.get(id) ??
+        this.bossStages.get(id)
+      const boss =
+        bossStage !== undefined ||
+        this.bossIds.has(id) ||
+        this.bossLayers.has(id) ||
+        this.finalBosses.has(id) ||
+        this.eliteBosses.has(id)
+      if (boss) {
+        snap.bossStage = bossStage
+        snap.bossId = this.bossIds.get(id)
+        snap.bossLayer = this.bossLayers.get(id)
+        snap.finalBoss = this.finalBosses.has(id)
+        snap.elite = this.eliteBosses.has(id)
+      }
+      snaps.push(snap)
+    }
+    return snaps
+  }
+
+  /**
+   * Guest-side contact damage against host-authoritative enemies.
+   * Mirrors the host's per-tick contact rule and reach slop (`touchContact`).
+   */
+  coopContactDamageAt(x: number, y: number, radius: number): number {
+    if (this.disposed) return 0
+    let total = 0
+    for (const [id, entry] of this.byId) {
+      const model = entry.model
+      const body = entry.view.body
+      if (!model.alive || !body || !body.enable || this.bossAppearances.get(id)?.hidden === true) continue
+      const center = body.center
+      const dx = x - center.x
+      const dy = y - center.y
+      const reach = model.stats.radius + radius + 1
+      if (dx * dx + dy * dy > reach * reach) continue
+      total += this.contactDamagePerTick(model)
+    }
+    return total
   }
 
   setUnitPosition(id: number, x: number, y: number): boolean {
@@ -2772,19 +2936,23 @@ export class EnemySystem implements ActorEventSink {
   }
 
   playerDirectionX(id: number): number {
-    const target = this.playerOf(),
-      entry = this.byId.get(id)
-    if (!target?.alive || !entry) return 0
-    const dx = target.x - entry.view.body.center.x
+    const entry = this.byId.get(id)
+    if (!entry) return 0
+    const center = entry.view.body.center
+    const target = this.nearestPlayerTo(center.x, center.y)
+    if (!target?.alive) return 0
+    const dx = target.x - center.x
     return Math.abs(dx) > 1 ? Math.sign(dx) : 0
   }
 
   isPlayerInRange(id: number, radius: number): boolean {
-    const target = this.playerOf(),
-      entry = this.byId.get(id)
-    if (!target?.alive || !entry) return false
+    const entry = this.byId.get(id)
+    if (!entry) return false
     const center = entry.view.body.center
-    return Math.hypot(target.x - center.x, target.y - center.y) <= radius
+    for (const target of this.alivePlayers()) {
+      if (Math.hypot(target.x - center.x, target.y - center.y) <= radius) return true
+    }
+    return false
   }
 
   /**

@@ -8,6 +8,8 @@ export interface CombatEvents extends GameEvents {
   weapon_picked_up: { x: number; y: number }
   /** 房主侧刷出宝箱（首领死亡等）：对端据此在本地同一位置补一个宝箱（若还没有）。 */
   chest_spawned: { points: { x: number; y: number }[] }
+  /** 联机访客请求房主执行权威动作（开箱 / 替换掉落）。 */
+  coop_guest_action: { kind: 'open_chest' | 'drop_weapon' | 'pickup_weapon'; x: number; y: number; weaponId?: string; slot?: number }
   player_hurt: {
     id: number
     hpDamage: number
